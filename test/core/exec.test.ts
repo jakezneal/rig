@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { findProgram, runInherit } from '../../src/core/exec.ts';
+import { findProgram, runCapture, runInherit } from '../../src/core/exec.ts';
 
 describe('exec', () => {
     test('findProgram finds sh and not a made-up program', () => {
@@ -17,5 +17,22 @@ describe('exec', () => {
         await runInherit(['sh', '-c', 'exit 0']);
         expect(process.listenerCount('SIGINT')).toBe(before);
         expect(process.listenerCount('SIGQUIT')).toBe(0);
+    });
+    test('runCapture returns the exit code and stdout', async () => {
+        expect(
+            await runCapture(['sh', '-c', 'printf "a\\nb\\n"; exit 3']),
+        ).toEqual({ exitCode: 3, stdout: 'a\nb\n' });
+    });
+    test('runCapture returns 128 plus the signal number', async () => {
+        expect(await runCapture(['sh', '-c', 'kill -TERM $$'])).toEqual({
+            exitCode: 143,
+            stdout: '',
+        });
+    });
+    test('runCapture installs no signal handlers', async () => {
+        const before = process.listenerCount('SIGINT');
+        const pending = runCapture(['sh', '-c', 'exit 0']);
+        expect(process.listenerCount('SIGINT')).toBe(before);
+        await pending;
     });
 });

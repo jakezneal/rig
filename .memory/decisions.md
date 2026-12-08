@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 08/12/2026: rig code and rig claude
+
+- **Decision**: `rig code` resolves the folder with one `ssh -T <host> "sh -c '<FOLDER_SCRIPT>' '<host>' '<dir>'"` call (a constant one-line script, arguments `shQuote`d), then runs `code --remote ssh-remote+<host> [--profile P] <absolute path>`; ssh failures pass through unchanged. `rig claude` uses mosh with `CLAUDE_SCRIPT` (the same prologue as `ATTACH_SCRIPT`, then `has-session`/`new-session -d`, `new-window -n claude` running the absolute `claude` path, then `exec attach-session`, all with `-t =`). It opens a new window every run (A23). `cl` stays until `rig account` (A26). jarvis parity is complete (47/47).
+- **Context**: Run 4 (`.shield/runs/2026-12-08-rig-code-claude/plan.md`); A19–A26 accepted.
+- **Alternatives considered**: a local `~` path (J21); `pwd -P`; ssh then connect for claude; `$SHELL -lic claude`; reusing an existing claude window.
+- **Consequences**: an ssh-config `RemoteCommand` for the host breaks the lookup (fix later with `-o RemoteCommand=none`); a `claude` path with spaces would break. `sshFolderArgs`, `codeArgs`, `parseFolderReply` and `moshArgs(host, target, CLAUDE_SCRIPT)` take a host and target so `rig clone` can reuse them.
+- **Revisit when**: building `rig clone` or `rig account`.
+
 ## 08/12/2026: Shell integration via `rig shell-init zsh`
 
 - **Decision**: `rig shell-init zsh` prints a constant block (`ZSH_INIT` = header + folder hook; completion is added in Run 8) built from `SESSION_VAR` and `STATE_FOLDER`. Dotfiles cache it at `${XDG_CACHE_HOME:-~/.cache}/rig-init.zsh` behind a `command -v rig` guard, regenerated when `${commands[rig]}` is newer (the README snippet is the source of truth). The hook is active only in interactive shells with `RIG_SESSION`, never runs rig, is silent, and starts no program once the state folder exists.

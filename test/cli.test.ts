@@ -1,27 +1,30 @@
-import { statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { ZSH_INIT } from '../src/core/shell-init.ts';
 
 const root = resolve(import.meta.dir, '..');
 const index = resolve(root, 'index.ts');
 
-function rig(...args: string[]) {
+// citty colours its help text and upper-cases positional names; compare plain text
+const plain = (text: Buffer) =>
+    // oxlint-disable-next-line no-control-regex
+    text.toString().replace(/\u001B\[[0-9;]*m/g, '');
+
+const rig = (...args: string[]) => {
     const proc = Bun.spawnSync({
         cmd: [process.execPath, index, ...args],
         cwd: root,
         stdout: 'pipe',
         stderr: 'pipe',
     });
-    // citty colours its help text and upper-cases positional names; compare plain text
-    const plain = (text: Buffer) =>
-        text.toString().replace(/\u001B\[[0-9;]*m/g, '');
     return {
         exitCode: proc.exitCode,
         stdout: plain(proc.stdout),
         stderr: plain(proc.stderr),
     };
-}
+};
 
 describe('help', () => {
     test('rig --help lists connect, code and claude with descriptions', () => {
@@ -75,18 +78,95 @@ describe('help', () => {
     });
 });
 
-describe('skeleton commands', () => {
+// PATH is an empty folder, so a bug that gets past the argument checks can't reach a real
+// ssh, mosh or code: each of these must fail before starting any program.
+const rigNoPath = (...args: string[]) => {
+    const empty = mkdtempSync(join(tmpdir(), 'rig-empty-path-'));
+    try {
+        const proc = Bun.spawnSync({
+            cmd: [process.execPath, index, ...args],
+            cwd: root,
+            env: { HOME: empty, PATH: empty },
+            stdin: 'ignore',
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        return {
+            exitCode: proc.exitCode,
+            stdout: proc.stdout.toString(),
+            stderr: proc.stderr.toString(),
+        };
+    } finally {
+        rmSync(empty, { recursive: true, force: true });
+    }
+};
+
+describe('code and claude argument errors (empty PATH)', () => {
+    const CODE_USAGE =
+        'Usage: rig code <host> <client> [repo[/subfolder...]] [--profile <name>]\n';
+    const CLAUDE_USAGE =
+        'Usage: rig claude <host> <client> [repo[/subfolder...]]\n';
+    const bad: [string[], string][] = [
+        [
+            ['code', 'jarvis', 'personal', '--profile='],
+            '⚠️ --profile needs a VS Code profile name\n',
+        ],
+        [
+            ['code', 'jarvis', 'personal', 'dotfiles', '--session', 'x'],
+            `⚠️ Unknown option '--session'\n${CODE_USAGE}`,
+        ],
+        [
+            ['claude', 'jarvis', 'personal', 'dotfiles', '--session', 'x'],
+            `⚠️ Unknown option '--session'\n${CLAUDE_USAGE}`,
+        ],
+        [
+            ['claude', 'jarvis', 'bad$x'],
+            "⚠️ Invalid name 'bad$x' (use letters, numbers, ., - and _, not starting with -)\n",
+        ],
+        [
+            ['claude', 'jarvis', 'personal', 'a', 'b'],
+            `⚠️ Expected 2 or 3 arguments: <host> <client> [repo]\n${CLAUDE_USAGE}`,
+        ],
+    ];
+    for (const [args, stderr] of bad) {
+        test(`rig ${args.join(' ')} exits 1 with its message`, () => {
+            const r = rigNoPath(...args);
+            expect(r.exitCode).toBe(1);
+            expect(r.stdout).toBe('');
+            expect(r.stderr).toBe(stderr);
+        });
+    }
+
+    test('rig code jarvis exits 1 (citty shows its usage)', () => {
+        expect(rigNoPath('code', 'jarvis').exitCode).toBe(1);
+    });
+
+    test('rig code with no code CLI says how to install it', () => {
+        const r = rigNoPath('code', 'jarvis', 'personal', 'dotfiles');
+        expect(r.exitCode).toBe(1);
+        expect(r.stdout).toBe('');
+        expect(r.stderr).toBe(
+            "⚠️ The VS Code CLI (code) is not installed (Command Palette: Shell Command: Install 'code' command in PATH)\n",
+        );
+    });
+
+    test('rig claude with no mosh says how to install it', () => {
+        const r = rigNoPath('claude', 'jarvis', 'personal', 'dotfiles');
+        expect(r.exitCode).toBe(1);
+        expect(r.stdout).toBe('');
+        expect(r.stderr).toBe('⚠️ mosh is not installed (brew install mosh)\n');
+    });
+
     for (const name of ['code', 'claude']) {
-        test(`rig ${name} says it isn't implemented and exits 1`, () => {
-            const { exitCode, stdout, stderr } = rig(
-                name,
-                'jarvis',
-                'personal',
-                'dotfiles',
-            );
-            expect(exitCode).toBe(1);
-            expect(stderr).toContain(`rig ${name} is not implemented yet`);
-            expect(stdout).toBe('');
+        test(`commands/${name}.ts imports only citty at the top`, async () => {
+            const source = await Bun.file(
+                resolve(root, `src/commands/${name}.ts`),
+            ).text();
+            const statics = source.match(/^import .*$/gm) ?? [];
+            expect(statics).toEqual(["import { defineCommand } from 'citty';"]);
+            expect(source).toContain(`await import('../core/${name}.ts')`);
+            expect(source).toContain("await import('../core/exec.ts')");
+            expect(source).not.toContain('not implemented yet');
         });
     }
 });
@@ -166,8 +246,9 @@ describe('structure', () => {
             'connect',
             'shell-init',
         ]);
-        for (const [, loader] of entries)
+        for (const [, loader] of entries) {
             expect(typeof loader).toBe('function');
+        }
     });
 
     test('index.ts has no static import from src/commands/', async () => {
@@ -195,8 +276,6 @@ describe('structure', () => {
             stderr: 'pipe',
         });
         expect(direct.exitCode).toBe(0);
-        expect(direct.stdout.toString().replace(/\u001B\[[0-9;]*m/g, '')).toBe(
-            rig('--help').stdout,
-        );
+        expect(plain(direct.stdout)).toBe(rig('--help').stdout);
     });
 });

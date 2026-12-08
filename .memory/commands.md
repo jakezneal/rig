@@ -21,9 +21,9 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 08/12/2026: exit 0 (238 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test                      # verified 08/12/2026: exit 0 (323 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
 bun test test/parity          # verified 08/12/2026: parity cases against the stored jarvis.zsh (46 pass, 1 skip)
-bun run parity:rig            # verified 08/12/2026: same cases against rig; 40 pass / 7 fail (only the rig code cases) after shell-init
+bun run parity:rig            # verified 08/12/2026: same cases against rig; exit 0, 47 pass / 0 fail (full jarvis parity, Run 4)
 # single file or test:
 bun test path/to/file.test.ts                # unverified
 bun test -t "name of test"                   # unverified

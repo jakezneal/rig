@@ -9,6 +9,20 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check arm64 builds with `file`, `lipo -archs` and `codesign --verify` (the build script does this). Install with `install -m 755 <file> ~/.local/bin/rig`, never `cp` over the old file. Compare large binaries with `shasum` (`cmp` was killed on the ~98 MB file here).
 - **How to check**: `bun run build`; on the target Mac, `file ~/.local/bin/rig` and `rig --help`.
 
+## 08/12/2026: tmux targets match by prefix
+
+- **Symptom**: `tmux has-session -t personal/dotfiles` succeeds when only `personal/dotfiles-x` exists.
+- **Cause**: tmux target lookup falls back to prefix matching.
+- **How to avoid it**: always use `-t =<name>` (and `=<name>:` for windows), as `CLAUDE_SCRIPT` does. For private tmux experiments use `tmux -L <unique-name> -f /dev/null` and `kill-server` afterwards (scratchpad socket paths are too long).
+- **How to check**: `bun test test/core/remote-script.test.ts`.
+
+## 08/12/2026: Shell and test-runner gotchas from the Bash tool
+
+- **Symptom**: a file list passed as `$F` reaches prettier/oxlint as one argument; `bun test` shows no per-test lines; `bun check` fails on `signalCode`.
+- **Cause**: zsh doesn't word-split unquoted variables; `bun test` prints no per-test lines without a TTY; Bun types `Subprocess.signalCode` as `number | Signals | null`.
+- **How to avoid it**: pass file lists with an array (`"${F[@]}"`) or `xargs`; confirm named cases with `-t '<regex>'` and read the filtered count; accept numeric signal codes in exit-status helpers.
+- **How to check**: n/a.
+
 ## 08/12/2026: Writing zsh in TypeScript and testing it on macOS
 
 - **Symptom**: generated zsh silently wrong; lint errors; path mismatches in tests; preexec never fires.
@@ -16,11 +30,11 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: pin generated text with exact-substring tests; resolve sandbox paths with `realpathSync`; check preexec by hand. The README snippet's cache test uses `-nt`, which follows symlinks, so the symlink install needs `rm ~/.cache/rig-init.zsh` after hook changes.
 - **How to check**: `bun test test/core/shell-init.test.ts test/zshrc-snippet.test.ts`.
 
-## 08/12/2026: Never run a real `rig connect` from an agent
+## 08/12/2026: Never run a real `rig connect`, `rig code` or `rig claude` from an agent
 
 - **Symptom**: a test or check opens a real mosh session to a real host.
-- **Cause**: real mosh is at `/usr/local/bin/mosh` and `jarvis` is a real ssh host on this machine.
-- **How to avoid it**: run `connect` only through the parity harness or unit tests with fakes; `connect --help` is fine. `test/cli.test.ts` must not include connect in its not-implemented loop.
+- **Cause**: real mosh and claude are in `/usr/local/bin`, ssh is `/usr/bin/ssh` (on every default PATH), and `jarvis` is a real ssh host on this machine.
+- **How to avoid it**: run these commands with valid arguments only in a sandbox whose PATH is fakes plus `/usr/bin:/bin` (the ssh fake must come first); argument-error tests use an empty PATH; `--help` is fine. Testing "ssh missing" needs a PATH without `/usr/bin`.
 - **How to check**: grep new tests for `connect` calls outside `test/parity` and `test/connect-parity.test.ts`.
 
 ## 08/12/2026: The attach script and signal handling

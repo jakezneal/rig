@@ -10,12 +10,12 @@
 - Frameworks: citty ^0.2.2 for the command-line interface. Use Bun's built-in APIs (`Bun.file`, `Bun.$`, `bun:sqlite`, `Bun.serve`) over Node packages, as `CLAUDE.md` says
 - Platform and hosting: runs locally on the Bun runtime (Bun 1.4.5 seen on 08/12/2026). No hosting or deployment is set up
 - Package manager: Bun (`bun.lock`)
-- Test tools: `bun test` (built in). Parity tests need `/bin/zsh`; mosh, tmux and zsh are installed locally, the VS Code `code` CLI is not on PATH (08/12/2026)
+- Test tools: `bun test` (built in). Parity tests need `/bin/zsh`; on this host mosh, tmux (3.8) and claude are in `/usr/local/bin`, ssh is `/usr/bin/ssh`, and the VS Code `code` CLI is not on PATH (08/12/2026)
 - Type checking: `bun check`, run against `tsconfig.json`. TypeScript ^7 is a peer dependency (7.0.2 installed, native `@typescript/typescript-darwin-x64` binary)
 
 ## Architecture
 
-`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect` and `shell-init` are implemented; `code` and `claude` are stubs that exit 1. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script`, `connect`, `shell-init`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
+`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect`, `code`, `claude` and `shell-init` are all implemented (full jarvis parity). `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script` (`ATTACH_SCRIPT`, `CLAUDE_SCRIPT`, `FOLDER_SCRIPT`), `connect`, `code`, `claude`, `shell-init`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
 
 ## Important paths
 

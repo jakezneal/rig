@@ -22,8 +22,27 @@ export default defineCommand({
             required: false,
         },
     },
-    run() {
-        console.error('rig claude is not implemented yet');
-        process.exitCode = 1;
+    async run({ rawArgs }) {
+        const { CLAUDE_USAGE, planClaude } = await import('../core/claude.ts');
+        const plan = planClaude(rawArgs);
+        if (!plan.ok) {
+            process.stderr.write(`⚠️ ${plan.message}\n`);
+            if (plan.usage) {
+                process.stderr.write(`${CLAUDE_USAGE}\n`);
+            }
+            process.exitCode = 1;
+            return;
+        }
+        const { findProgram, runInherit } = await import('../core/exec.ts');
+        const mosh = findProgram('mosh');
+        if (mosh === null) {
+            process.stderr.write(
+                '⚠️ mosh is not installed (brew install mosh)\n',
+            );
+            process.exitCode = 1;
+            return;
+        }
+        process.stdout.write(`${plan.banner}\n`);
+        process.exitCode = await runInherit([mosh, ...plan.args]);
     },
 });

@@ -53,9 +53,12 @@ rig connect jarvis                           # plain mosh session
 rig connect jarvis personal                  # tmux session for ~/Code/personal on the host
 rig connect jarvis personal dotfiles         # tmux session for ~/Code/personal/dotfiles
 rig connect jarvis personal dotfiles --session two   # a second session in the same folder
+rig code jarvis personal dotfiles            # open ~/Code/personal/dotfiles on the host in VS Code (Remote-SSH)
+rig code jarvis personal dotfiles --profile Terraform   # the same, with a VS Code profile
+rig claude jarvis personal dotfiles          # a new Claude window in that tmux session, then attach
 ```
 
-The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. `rig code` and `rig claude` are not built yet.
+The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
 
 ## Shell integration
 
@@ -86,7 +89,7 @@ fi
 
 - The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh`. It is regenerated when the rig binary is newer than the cache. With the binary install, `install -m 755 dist/rig-darwin-<arch> ~/.local/bin/rig` refreshes it by itself.
 - With the symlink install, the timestamp that counts is `index.ts`'s, so run `rm ~/.cache/rig-init.zsh` after pulling changes.
-- `jarvis.zsh` can stay until `rig code` exists. The two hooks use different variables and state folders, so they don't interact.
+- rig now covers everything jarvis does, so you can remove `jarvis.zsh` from your dotfiles once you've tried `rig code` and `rig claude` for real. Until then the two hooks use different variables and state folders, so they don't interact. Agents never edit the dotfiles.
 
 ## Develop
 
@@ -101,13 +104,13 @@ bun run bench    # time `rig --help` for the two installs (the source symlink, t
 
 ## Parity with jarvis
 
-`rig connect` and `rig shell-init` are at parity with `jarvis`. `rig code` is not built yet.
+rig is at parity with `jarvis`: `rig connect`, `rig shell-init` and `rig code` pass all 47 cases.
 
 `docs/jarvis-parity.md` lists every behaviour of the `jarvis` zsh function and how rig matches it. The tests in `test/parity/` run one table of cases against both.
 
 ```bash
 bun test                 # the table against the stored copy of jarvis.zsh (all pass)
-bun run parity:rig       # the same table against rig; the cases passing are the parity measure (40 pass, 7 fail until `code` exists)
+bun run parity:rig       # the same table against rig; the cases passing are the parity measure (47 pass, 0 fail)
 ```
 
 The tests need `/bin/zsh`. They use fake `mosh`, `ssh`, `tmux` and `code` programs and temporary home folders.

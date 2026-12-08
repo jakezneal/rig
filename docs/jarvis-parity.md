@@ -14,11 +14,11 @@ If jarvis changes in the dotfiles, update the copy, the hash in `test/parity/par
 ## How to run
 
 ```sh
-bun test                  # every case against the stored jarvis.zsh (all pass), the CLI and unit tests, and the connect cases against rig
-bun run parity:rig        # the same cases against rig; exits 1 with 40 pass and 7 fail, see below
+bun test                  # every case against the stored jarvis.zsh (all pass), the CLI and unit tests, and the connect, shell-init and code cases against rig
+bun run parity:rig        # the same cases against rig; exits 0 with 47 pass and 0 fail
 ```
 
-`rig connect` is at parity: all 34 connect cases pass against rig, and `test/connect-parity.test.ts` runs them in the normal `bun test`. `rig shell-init zsh` is at parity too: the 3 hook cases (P34, P35, P43) pass against rig, and `test/shell-init-parity.test.ts` runs them in the normal `bun test`. The 7 cases still failing in `parity:rig` belong to a later run: P02, P09, P10, P18, P19, P20 and P42 need `rig code` (Run 4).
+`rig connect` is at parity: all 34 connect cases pass against rig, and `test/connect-parity.test.ts` runs them in the normal `bun test`. `rig shell-init zsh` is at parity too: the 3 hook cases (P34, P35, P43) pass against rig, and `test/shell-init-parity.test.ts` runs them in the normal `bun test`. `rig code` is at parity as well: its 7 cases (P02, P09, P10, P18, P19, P20 and P42) pass against rig, and `test/code-parity.test.ts` runs them in the normal `bun test`, with one rig-only case for a folder missing on the host.
 
 The cases are in `test/parity/cases.ts`. Each case runs the target with fake `mosh`, `ssh`, `tmux` and `code` programs (`test/parity/fakes/`), with `PATH` limited to those fakes plus `/usr/bin:/bin`, and with `HOME`, `ZDOTDIR` and `XDG_STATE_HOME` set inside a temporary folder. A case can't mark a program missing if the real one is in `/usr/bin` or `/bin` (the harness throws); the fake `ssh` joins its remote command with spaces and runs it through `sh -c`, as real ssh does. The real programs, the network and your real home are never touched. The fakes record every call, and the "remote" side runs locally against a separate fake remote home. The tests need `/bin/zsh`.
 
@@ -62,7 +62,7 @@ One rig-only case, N1, covers `rig connect jarvis` with no client: a plain mosh 
 
 ## J21 finding
 
-jarvis builds the `--code` path on your machine: `local dir=~/Code/...` expands `~` locally before `code` is run. The harness shows this by using different local and remote homes: jarvis passes `<LOCAL_HOME>/...` to `code`. In practice the path is right because both Macs have the same home path. That last point is inferred, not observed. rig will ask the host for its real home instead (Run 4: one `ssh <host>` call), and the parity cases expect `<REMOTE_HOME>/...`. VS Code wants an absolute folder path, and I found nothing confirming that `~` works in the remote folder URI.
+jarvis builds the `--code` path on your machine: `local dir=~/Code/...` expands `~` locally before `code` is run. The harness shows this by using different local and remote homes: jarvis passes `<LOCAL_HOME>/...` to `code`. In practice the path is right because both Macs have the same home path. That last point is inferred, not observed. rig asks the host for the real path instead, and the parity cases expect `<REMOTE_HOME>/...` (P02, P18, P19, P42). This is implemented: `rig code` makes one `ssh -T <host>` call that runs a constant `sh` script on the host, which prints `$HOME/<dir>` if the folder exists and fails otherwise. rig then passes that path to `code`. VS Code wants an absolute folder path, and I found nothing confirming that `~` works in the remote folder URI.
 
 ## `claude.zsh` and rig
 
@@ -72,6 +72,7 @@ Source: `dots/.zsh.d/claude.zsh` at dotfiles commit `fdbc1439bade28c58fbdf7d286f
 2. Inside a rig tmux session, `cl` sees `CLAUDE_CONFIG_DIR` already set and uses it without prompting. rig must keep setting it, and `claude.zsh` needs no change.
 3. `cl`'s profiles and rig's accounts are the same folders, `~/.claude/accounts/<name>`, and `rig account ...` will manage those same folders later. A rig config account override must be a plain name that passes the same name check, which also blocks path traversal.
 4. The `claude` binary may live outside a non-interactive `PATH`, so `rig claude` must reuse the PATH fix and check for `claude` before starting it.
+5. `rig claude` sets `CLAUDE_CONFIG_DIR` on the tmux session and on its `claude` window. `cl`, run inside that session, sees it and uses it with no prompt, so the two coexist. Replacing `cl` is deferred to `rig account` (A26).
 
 ## Deliberate differences
 
@@ -87,3 +88,11 @@ Source: `dots/.zsh.d/claude.zsh` at dotfiles commit `fdbc1439bade28c58fbdf7d286f
 - **A10: tmux check on the host.** The host script checks that `tmux` exists and fails with the Enter pause if not. jarvis doesn't.
 - **A13: silent hook.** jarvis runs `mkdir -p` on every command and prints write errors before the prompt. rig's hook skips `mkdir` once the folder exists, swallows `mkdir` and write failures, and uses `emulate -L zsh` so your own zsh options can't break it (J17).
 - **A15: cached output.** `rig shell-init zsh` prints the same text in every environment, so your `.zshrc` caches it (see the README). jarvis's hook lives in the dotfiles and works wherever they do; rig's exists only where rig is installed, so a machine without rig has no folder memory (J17).
+- **A19: the folder must exist.** `rig code` checks that the folder exists on the host and fails with its path and the host name. jarvis opened VS Code on any path.
+- **A20: the host's path.** VS Code gets `$HOME/<dir>` as the host reports it, with symlinks left as they are (J21).
+- **A21: local checks first.** `rig code` checks for `code`, then `ssh`, on your machine before contacting the host, and prints its banner before the lookup. ssh runs with `-T`, no input and its errors shown; rig passes an ssh failure through with its exit code and adds nothing.
+- **A22: profile names.** `--profile` is passed to VS Code unchanged, spaces included; only an empty value is rejected (J4).
+- **A23: a new Claude window every time.** `rig claude` always opens a new `claude` window in the project's session, starting in the project folder, then attaches. Running it twice gives two Claude windows. A session it creates starts in the remembered folder with a shell, as `rig connect` does. jarvis has no such command.
+- **A24: finding `claude` on the host.** The host script looks for `claude` on the mosh `PATH` (which includes `/usr/local/bin` and `/opt/homebrew/bin`) plus `~/.local/bin`, and gives tmux its absolute path. If it's missing, the script shows the Enter pause and exits 1.
+- **A25: no options for `rig claude`.** No `--session`, no account override and no arguments passed through to Claude.
+- **A26: `cl` stays.** rig doesn't replace the `cl` wrapper yet; see point 5 under "`claude.zsh` and rig".
