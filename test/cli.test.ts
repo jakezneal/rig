@@ -63,7 +63,7 @@ describe('help', () => {
 });
 
 describe('skeleton commands', () => {
-    for (const name of ['connect', 'code', 'claude']) {
+    for (const name of ['code', 'claude']) {
         test(`rig ${name} says it isn't implemented and exits 1`, () => {
             const { exitCode, stdout, stderr } = rig(
                 name,

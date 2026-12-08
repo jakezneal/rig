@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 08/12/2026: rig connect's remote half
+
+- **Decision**: `rig connect` sends a constant POSIX sh script (`ATTACH_SCRIPT`) as `mosh … <host> -- sh -c <script> <host> <dir> <account> <session> <stateName>`. All naming and layout are worked out in TypeScript in `src/core/`. rig parses `rawArgs` strictly with its own `parseArgv` rather than citty's lenient parser. Host names must match `^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$`.
+- **Context**: Run 2 (`.shield/runs/2026-12-08-rig-connect/plan.md`); assumptions A8–A12 accepted.
+- **Alternatives considered**: doing layout and dot-replacement in sh; relying on citty's parsed args.
+- **Consequences**: Bun stays as mosh's parent for the session. `rig code`/`claude` should reuse `parseArgv`, `resolveTarget` and `exec.ts`; Run 3's hook should reuse `SESSION_VAR` and `STATE_FOLDER`.
+- **Revisit when**: a host needs a non-POSIX login shell.
+
 ## 08/12/2026: rig architecture (from the jarvis parity run)
 
 - **Decision**: rig is a citty CLI with one file per command in `src/commands/` (groups such as `host` and `account` in subfolders), each loaded lazily; pure logic lives in `src/core/`. Hosts come from `~/.ssh/config`, never from rig's config. The server half is a POSIX sh script sent as mosh's remote command, so hosts need only tmux. An optional `${XDG_CONFIG_HOME:-~/.config}/rig/config.toml` holds overrides only. Default host layout is `~/Code/<client>`, Claude account = client name. The last-folder hook and completion come from `rig shell-init zsh`, guarded with `command -v rig` in dotfiles. Later `rig host` will manage only its own `~/.ssh/config.d/rig.conf` via one `Include` line.

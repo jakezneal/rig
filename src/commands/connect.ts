@@ -28,8 +28,28 @@ export default defineCommand({
                 "Add a name to the session's, for a second session in the same folder",
         },
     },
-    run() {
-        console.error('rig connect is not implemented yet');
-        process.exitCode = 1;
+    async run({ rawArgs }) {
+        const { CONNECT_USAGE, planConnect } =
+            await import('../core/connect.ts');
+        const plan = planConnect(rawArgs);
+        if (!plan.ok) {
+            process.stderr.write(`⚠️ ${plan.message}\n`);
+            if (plan.usage) {
+                process.stderr.write(`${CONNECT_USAGE}\n`);
+            }
+            process.exitCode = 1;
+            return;
+        }
+        const { findProgram, runInherit } = await import('../core/exec.ts');
+        const mosh = findProgram('mosh');
+        if (mosh === null) {
+            process.stderr.write(
+                '⚠️ mosh is not installed (brew install mosh)\n',
+            );
+            process.exitCode = 1;
+            return;
+        }
+        process.stdout.write(`${plan.banner}\n`);
+        process.exitCode = await runInherit([mosh, ...plan.args]);
     },
 });

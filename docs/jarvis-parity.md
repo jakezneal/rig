@@ -14,9 +14,11 @@ If jarvis changes in the dotfiles, update the copy, the hash in `test/parity/par
 ## How to run
 
 ```sh
-bun test                  # every case against the stored jarvis.zsh (all pass), plus the CLI tests
-bun run parity:rig        # the same cases against rig; failures are expected until rig connect is built
+bun test                  # every case against the stored jarvis.zsh (all pass), the CLI and unit tests, and the connect cases against rig
+bun run parity:rig        # the same cases against rig; exits 1 with 37 pass and 10 fail, see below
 ```
+
+`rig connect` is at parity: all 34 connect cases pass against rig, and `test/connect-parity.test.ts` runs them in the normal `bun test`. The 10 cases still failing in `parity:rig` belong to later runs: P02, P09, P10, P18, P19, P20 and P42 need `rig code` (Run 4), and P34, P35 and P43 need `rig shell-init` (Run 3).
 
 The cases are in `test/parity/cases.ts`. Each case runs the target with fake `mosh`, `ssh`, `tmux` and `code` programs (`test/parity/fakes/`), with `PATH` limited to those fakes plus `/usr/bin:/bin`, and with `HOME`, `ZDOTDIR` and `XDG_STATE_HOME` set inside a temporary folder. A case can't mark a program missing if the real one is in `/usr/bin` or `/bin` (the harness throws); the fake `ssh` joins its remote command with spaces and runs it through `sh -c`, as real ssh does. The real programs, the network and your real home are never touched. The fakes record every call, and the "remote" side runs locally against a separate fake remote home. The tests need `/bin/zsh`.
 
@@ -56,7 +58,7 @@ One rig-only case, N1, covers `rig connect jarvis` with no client: a plain mosh 
 
 - **The Enter pause (J12, J13).** Connect with a repo that doesn't exist, for example `rig connect jarvis personal nope`. The error must stay on screen until you press Enter. `read` only shows its prompt in an interactive shell, so the harness can't see it.
 - **The preexec hook (J17).** In two panes of one rig session, run a command in one, then in the other, and check the state file holds the second pane's folder. The automated cases cover `chpwd`, `zshexit` and the subshell guard.
-- **A real connection.** Once Run 2 lands, run `rig connect jarvis personal dotfiles` once for real and check it attaches to the `personal/dotfiles` tmux session.
+- **A real connection.** Run `rig connect jarvis personal dotfiles` once for real and check it attaches to the `personal/dotfiles` tmux session. Also run `rig connect jarvis`, which should land in the `main` tmux session through your `.zshrc`.
 
 ## J21 finding
 
@@ -80,3 +82,6 @@ Source: `dots/.zsh.d/claude.zsh` at dotfiles commit `fdbc1439bade28c58fbdf7d286f
 - **Layout (A7).** Hosts use `~/Code/<client>` and the Claude account defaults to the client name. `personal` maps to `~/Code/personal` under both layouts (J8, J14 cases).
 - **Option placement.** `--profile` belongs only to `rig code` and `--session` only to `rig connect` (J3, J5).
 - **Bare connect.** `rig connect <host>` with no client opens a plain mosh session. jarvis has no such form (N1).
+- **A8: host check.** The host must match `^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$`, so it can't start with `-` and be read as a mosh option. `user@host` is allowed.
+- **A9: `--session` needs a client.** `rig connect <host> --session x` is a usage error.
+- **A10: tmux check on the host.** The host script checks that `tmux` exists and fails with the Enter pause if not. jarvis doesn't.

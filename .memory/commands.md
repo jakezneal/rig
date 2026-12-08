@@ -20,9 +20,9 @@ bun run bench   # verified 08/12/2026: interleaved startup timing of the symlink
 
 ```sh
 # full suite:
-bun test                      # verified 08/12/2026: exit 0 (59 pass, 1 skip). Needs /bin/zsh and /bin/sh for the parity suite
+bun test                      # verified 08/12/2026: exit 0 (176 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
 bun test test/parity          # verified 08/12/2026: parity cases against the stored jarvis.zsh (46 pass, 1 skip)
-bun run parity:rig            # verified 08/12/2026: same cases against rig; exits 1 until rig reaches parity
+bun run parity:rig            # verified 08/12/2026: same cases against rig; 37 pass / 10 fail (code + shell-init cases) after connect
 # single file or test:
 bun test path/to/file.test.ts                # unverified
 bun test -t "name of test"                   # unverified
@@ -33,9 +33,12 @@ bun test -t "name of test"                   # unverified
 ```sh
 bun check            # type check, reads tsconfig.json   (verified 08/12/2026: exit 0)
 bun run typecheck    # package.json script, runs bun check   (verified 08/12/2026: exit 0)
-bun fmt --check      # check formatting without writing   (verified 08/12/2026: runs, but exits 1 — 26 existing files unformatted, see Notes)
-bun fmt              # format files in place   (unverified; rewrites files)
-# No linter is configured.
+bun run format:check # prettier --check .   (verified 08/12/2026: exit 0)
+bun run format       # prettier --write .; shield paths are in .prettierignore
+bunx prettier --check <paths>                # works on explicit paths
+bun run lint         # oxlint --deny-warnings   (08/12/2026: exits 1 — 78 pre-existing findings at bc876bd; not a regression check)
+bunx oxlint --deny-warnings <paths>          # verified 08/12/2026 on explicit paths
+# bun fmt is superseded by prettier; don't use it.
 ```
 
 ## Run locally
@@ -51,4 +54,3 @@ bun --hot ./index.ts # watch mode with hot reload   (unverified)
 - No environment variables are needed yet. Bun loads `.env` automatically, and `.env*` files are gitignored.
 - Startup timing (08/12/2026, Intel Mac, Bun 1.4.5, load average ~8): `rig --help` ~22 ms via `bun index.ts`, ~24 ms via the shebang symlink, ~29 ms via `dist/rig`. At load average ~40 the order flips unpredictably, so don't decide anything from a saturated machine.
 - `bun fmt --check <paths>` works on explicit paths.
-- `bun fmt --check` currently exits 1: 26 existing files (including shield's `.agents/`, `.memory/`, `.skills/` Markdown, `AGENTS.md`, `CLAUDE.md` and `package.json`) are not in `bun fmt`'s default style. Treat that as the baseline, not a regression, until the files are formatted or excluded.

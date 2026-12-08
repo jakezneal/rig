@@ -28,6 +28,17 @@ ln -s "$PWD/index.ts" ~/.local/bin/rig
 
 Run `bun run bench` on a quiet machine to compare the two installs there.
 
+## Usage
+
+```bash
+rig connect jarvis                           # plain mosh session
+rig connect jarvis personal                  # tmux session for ~/Code/personal on the host
+rig connect jarvis personal dotfiles         # tmux session for ~/Code/personal/dotfiles
+rig connect jarvis personal dotfiles --session two   # a second session in the same folder
+```
+
+The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. `rig code` and `rig claude` are not built yet.
+
 ## Develop
 
 ```bash
@@ -41,11 +52,13 @@ bun run bench    # time `rig --help` for the two installs (the source symlink, d
 
 ## Parity with jarvis
 
+`rig connect` is at parity with `jarvis`. `rig code` and `rig shell-init` are not built yet.
+
 `docs/jarvis-parity.md` lists every behaviour of the `jarvis` zsh function and how rig matches it. The tests in `test/parity/` run one table of cases against both.
 
 ```bash
 bun test                 # the table against the stored copy of jarvis.zsh (all pass)
-bun run parity:rig       # the same table against rig; the cases passing are the parity measure
+bun run parity:rig       # the same table against rig; the cases passing are the parity measure (37 pass, 10 fail until `code` and `shell-init` exist)
 ```
 
 The tests need `/bin/zsh`. They use fake `mosh`, `ssh`, `tmux` and `code` programs and temporary home folders.

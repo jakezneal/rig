@@ -2,6 +2,20 @@
 
 Traps future agents and people should avoid. Newest first.
 
+## 08/12/2026: Never run a real `rig connect` from an agent
+
+- **Symptom**: a test or check opens a real mosh session to a real host.
+- **Cause**: real mosh is at `/usr/local/bin/mosh` and `jarvis` is a real ssh host on this machine.
+- **How to avoid it**: run `connect` only through the parity harness or unit tests with fakes; `connect --help` is fine. `test/cli.test.ts` must not include connect in its not-implemented loop.
+- **How to check**: grep new tests for `connect` calls outside `test/parity` and `test/connect-parity.test.ts`.
+
+## 08/12/2026: The attach script and signal handling
+
+- **Symptom**: remote command mangled, or Ctrl-C kills rig and orphans mosh.
+- **Cause**: mosh single-quotes each argument; fish treats `\\` and `\'` specially inside single quotes. Using SIG_IGN would be inherited by mosh.
+- **How to avoid it**: `ATTACH_SCRIPT` (src/core/remote-script.ts) may contain a single `\` (as in `\n`) but never `'` or `\\`, and never interpolates arguments. `runInherit` installs JavaScript no-op handlers for SIGINT/SIGQUIT (not SIG_IGN) and removes them afterwards. The script is multi-line, so a csh/tcsh login shell on a host would break it; hosts also need tmux ≥ 3.2 for `new-session -e`.
+- **How to check**: `bun test test/core`.
+
 ## 08/12/2026: Fakes and isolation in the parity harness
 
 - **Symptom**: tests pass but real ssh would fail; or a test touches the real network or keys.

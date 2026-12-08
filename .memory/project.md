@@ -15,7 +15,7 @@
 
 ## Architecture
 
-`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 they are stubs that exit 1 ("not implemented yet"). Pure logic is planned for `src/core/`. See `decisions.md` for the target structure.
+`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect` is implemented; `code` and `claude` are stubs that exit 1. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script`, `connect`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
 
 ## Important paths
 
