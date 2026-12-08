@@ -1,0 +1,13 @@
+# Sourced by the fake programs. Appends one record to $PARITY_LOG:
+# program name, then each argument, separated by \037, record ended by \036.
+rec() {
+    _name="$1"
+    shift
+    {
+        printf '%s' "$_name"
+        for _a in "$@"; do
+            printf '\037%s' "$_a"
+        done
+        printf '\036'
+    } >>"$PARITY_LOG"
+}

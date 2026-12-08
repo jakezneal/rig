@@ -3,8 +3,14 @@
     "module": "index.ts",
     "type": "module",
     "private": true,
+    "bin": {
+        "rig": "./index.ts"
+    },
     "scripts": {
         "typecheck": "bun check",
+        "build": "bun build --compile --minify --bytecode ./index.ts --outfile dist/rig",
+        "bench": "bun scripts/bench-startup.ts",
+        "parity:rig": "PARITY_TARGET=rig bun test test/parity",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "oxlint --deny-warnings",
