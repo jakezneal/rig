@@ -115,3 +115,7 @@ For more information, read the Bun API docs in `node_modules/bun-types/docs/**.m
 <!-- shield:start: managed by shield's install.sh. Imports AGENTS.md so Claude Code reads it. -->
 @AGENTS.md
 <!-- shield:end -->
+
+## Commit messages
+
+Conventional Commits combined with gitmoji, with the subject in the past tense: `<gitmoji> <type>(<scope>): <past-tense summary>` (scope optional, Unicode emoji). For example `✨ feat(connect): added rig connect command` or `🐛 fix(ssh): fixed host lookup`.

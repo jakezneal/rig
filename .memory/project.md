@@ -39,6 +39,6 @@ There isn't one yet. `index.ts` is the entry point (`"module": "index.ts"` in `p
 
 - Writing: British English (UK spelling, dates as DD/MM/YYYY, currency in £) for agent reports and documentation. User-facing copy follows the product's own locale.
 - Branch names: `shield/<slug>` for shield runs.
-- Commit messages: Conventional Commits (`feat:`, `fix:`, `chore:` …).
+- Commit messages: Conventional Commits combined with gitmoji, subject in the past tense: `<gitmoji> <type>(<scope>): <past-tense summary>`. The scope is optional. Use the Unicode emoji, not the `:shortcode:`. Examples: `✨ feat(connect): added rig connect command`, `🐛 fix(ssh): fixed host lookup when the config has includes`, `🎉 chore: initialised project and shield setup`, `✅ test: added parity tests for jarvis`, `📝 docs: documented jarvis behaviour`, `♻️ refactor: extracted SSH config parsing`.
 - Tooling: use Bun commands only (`bun`, `bunx`, `bun test`, `bun check`, `bun fmt`), never node, npm, npx, jest, vitest or tsc directly. Bun loads `.env` itself, so don't use dotenv.
 - Formatting: `bun fmt` (README). It has no project config (`bunfig.toml`), so it uses the defaults. The existing files don't share an indent: `package.json` uses 4 spaces, `tsconfig.json` uses 2.
