@@ -2,6 +2,13 @@
 
 Traps future agents and people should avoid. Newest first.
 
+## 08/12/2026: Writing zsh in TypeScript and testing it on macOS
+
+- **Symptom**: generated zsh silently wrong; lint errors; path mismatches in tests; preexec never fires.
+- **Cause**: in a TS string `\/` becomes `/`, so zsh's `${VAR//\//:}` needs `\\/` in source; oxlint's no-template-curly-in-string rejects `${...}` in plain strings (use a template literal with `\${`); the macOS tmpdir is a symlink, so zsh `$PWD` shows `/private/var/...`; `zsh -i -c` never fires `preexec`.
+- **How to avoid it**: pin generated text with exact-substring tests; resolve sandbox paths with `realpathSync`; check preexec by hand. The README snippet's cache test uses `-nt`, which follows symlinks, so the symlink install needs `rm ~/.cache/rig-init.zsh` after hook changes.
+- **How to check**: `bun test test/core/shell-init.test.ts test/zshrc-snippet.test.ts`.
+
 ## 08/12/2026: Never run a real `rig connect` from an agent
 
 - **Symptom**: a test or check opens a real mosh session to a real host.

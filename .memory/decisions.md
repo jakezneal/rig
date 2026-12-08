@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 08/12/2026: Shell integration via `rig shell-init zsh`
+
+- **Decision**: `rig shell-init zsh` prints a constant block (`ZSH_INIT` = header + folder hook; completion is added in Run 8) built from `SESSION_VAR` and `STATE_FOLDER`. Dotfiles cache it at `${XDG_CACHE_HOME:-~/.cache}/rig-init.zsh` behind a `command -v rig` guard, regenerated when `${commands[rig]}` is newer (the README snippet is the source of truth). The hook is active only in interactive shells with `RIG_SESSION`, never runs rig, is silent, and starts no program once the state folder exists.
+- **Context**: Run 3 (`.shield/runs/2026-12-08-rig-shell-init/plan.md`); assumptions A13–A18 accepted.
+- **Alternatives considered**: `eval "$(rig shell-init zsh)"` every start (~25–30 ms); a per-command `rig save-dir` call; a hand-written dotfiles hook.
+- **Consequences**: machines without rig have no folder memory; known cosmetic snippet edge cases (parallel stale-cache starts, noclobber with a stale .tmp) were accepted by the user.
+- **Revisit when**: adding completion (needs `compinit` before `compdef`).
+
 ## 08/12/2026: rig connect's remote half
 
 - **Decision**: `rig connect` sends a constant POSIX sh script (`ATTACH_SCRIPT`) as `mosh … <host> -- sh -c <script> <host> <dir> <account> <session> <stateName>`. All naming and layout are worked out in TypeScript in `src/core/`. rig parses `rawArgs` strictly with its own `parseArgv` rather than citty's lenient parser. Host names must match `^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$`.

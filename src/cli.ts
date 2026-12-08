@@ -11,5 +11,7 @@ export const main = defineCommand({
         connect: () => import('./commands/connect.ts').then((m) => m.default),
         code: () => import('./commands/code.ts').then((m) => m.default),
         claude: () => import('./commands/claude.ts').then((m) => m.default),
+        'shell-init': () =>
+            import('./commands/shell-init.ts').then((m) => m.default),
     },
 });

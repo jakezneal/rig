@@ -15,7 +15,7 @@
 
 ## Architecture
 
-`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect` is implemented; `code` and `claude` are stubs that exit 1. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script`, `connect`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
+`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect` and `shell-init` are implemented; `code` and `claude` are stubs that exit 1. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script`, `connect`, `shell-init`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
 
 ## Important paths
 
@@ -29,6 +29,12 @@
 - `CLAUDE.md`, `AGENTS.md`: agent instructions (use Bun everywhere; shield team)
 - `.agents/`, `.claude/`, `.skills/`, `.memory/`: shield configuration and project memory
 - `.shield/`: shield run folders (gitignored)
+
+## Machines
+
+- Client: Apple Silicon MacBook Air (arm64) runs `rig connect`.
+- Host: Intel (x86_64) dev machine; this repo's checkout reports x86_64.
+- Dotfiles: `~/Code/personal/dotfiles` is the git repo the user edits and pushes; `~/dotfiles` is the installed, running copy.
 
 ## High-risk areas
 

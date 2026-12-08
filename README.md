@@ -39,6 +39,37 @@ rig connect jarvis personal dotfiles --session two   # a second session in the s
 
 The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. `rig code` and `rig claude` are not built yet.
 
+## Shell integration
+
+`rig shell-init zsh` prints a block of zsh that remembers your folder inside rig sessions, so `rig connect` starts the next session where you left off. It does nothing outside a rig session, never runs rig, and starts no program once the state folder exists. Completion will arrive through the same output later.
+
+Add this to your `.zshrc`, directly after the starship block (so after `.exports`, which puts `~/.local/bin` on `PATH`). Add it on every machine, including the host, where the hook actually runs. A machine without rig skips it and simply has no folder memory.
+
+```zsh
+# rig shell integration: folder memory inside rig sessions (and, later, completion).
+# Cached like starship above; regenerates when the rig binary changes. Skipped
+# entirely if rig is not installed, so a machine without rig has no folder memory.
+if command -v rig >/dev/null 2>&1; then
+	_rig_cache="${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh"
+	# ${commands[rig]} is rig's path without starting a subshell, unlike $(command -v rig)
+	if [[ ! -s "$_rig_cache" || "${commands[rig]}" -nt "$_rig_cache" ]]; then
+		mkdir -p "${_rig_cache%/*}"
+		# Write to a temp file first so a failure never leaves an empty cache behind
+		if rig shell-init zsh > "$_rig_cache.tmp" && [[ -s "$_rig_cache.tmp" ]]; then
+			mv "$_rig_cache.tmp" "$_rig_cache"
+		else
+			rm -f "$_rig_cache.tmp"
+		fi
+	fi
+	[[ -s "$_rig_cache" ]] && source "$_rig_cache"
+	unset _rig_cache
+fi
+```
+
+- The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh`. It is regenerated when the rig binary is newer than the cache. With the binary install, `cp dist/rig ~/.local/bin/rig` refreshes it by itself.
+- With the symlink install, the timestamp that counts is `index.ts`'s, so run `rm ~/.cache/rig-init.zsh` after pulling changes.
+- `jarvis.zsh` can stay until `rig code` exists. The two hooks use different variables and state folders, so they don't interact.
+
 ## Develop
 
 ```bash
@@ -52,13 +83,13 @@ bun run bench    # time `rig --help` for the two installs (the source symlink, d
 
 ## Parity with jarvis
 
-`rig connect` is at parity with `jarvis`. `rig code` and `rig shell-init` are not built yet.
+`rig connect` and `rig shell-init` are at parity with `jarvis`. `rig code` is not built yet.
 
 `docs/jarvis-parity.md` lists every behaviour of the `jarvis` zsh function and how rig matches it. The tests in `test/parity/` run one table of cases against both.
 
 ```bash
 bun test                 # the table against the stored copy of jarvis.zsh (all pass)
-bun run parity:rig       # the same table against rig; the cases passing are the parity measure (37 pass, 10 fail until `code` and `shell-init` exist)
+bun run parity:rig       # the same table against rig; the cases passing are the parity measure (40 pass, 7 fail until `code` exists)
 ```
 
 The tests need `/bin/zsh`. They use fake `mosh`, `ssh`, `tmux` and `code` programs and temporary home folders.
