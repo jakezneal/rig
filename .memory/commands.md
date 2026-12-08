@@ -11,16 +11,17 @@ bun install   # verified 08/12/2026: exit 0, leaves bun.lock unchanged
 ## Build
 
 ```sh
-bun run build   # verified 08/12/2026: bun build --compile --minify --bytecode ./index.ts --outfile dist/rig (~98 MB, gitignored)
-# Builds for the build machine's OS/CPU only (x86_64 macOS here); other hosts need a matching --target.
-bun run bench   # verified 08/12/2026: interleaved startup timing of the symlink install, dist/rig and bun index.ts (reference); prints load average; exit 1 if the faster install's median > 50 ms
+bun run build                # verified 08/12/2026: scripts/build.ts builds dist/rig-darwin-arm64 and dist/rig-darwin-x64, checks each Mach-O CPU type and the arm64 code signature
+bun run build:darwin-arm64   # one target only (also build:darwin-x64)
+bun run bench                # verified 08/12/2026: times the symlink install and this Mac's dist/rig-darwin-<arch>; exit 1 if either median > --budget <ms> (default 50); rebuilds when index.ts, src, package.json, bun.lock, node_modules or scripts/build.ts are newer
+# The first cross-build downloads Bun's runtime for that CPU into ~/.bun/install/cache (needs network once).
 ```
 
 ## Test
 
 ```sh
 # full suite:
-bun test                      # verified 08/12/2026: exit 0 (226 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test                      # verified 08/12/2026: exit 0 (238 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
 bun test test/parity          # verified 08/12/2026: parity cases against the stored jarvis.zsh (46 pass, 1 skip)
 bun run parity:rig            # verified 08/12/2026: same cases against rig; 40 pass / 7 fail (only the rig code cases) after shell-init
 # single file or test:
@@ -37,7 +38,7 @@ bun run format:check # prettier --check .   (verified 08/12/2026: exit 0)
 bun run format       # prettier --write .; shield paths are in .prettierignore
 bunx prettier --check <paths>                # works on explicit paths
 bun run lint         # oxlint --deny-warnings   (08/12/2026: exits 1 — 78 pre-existing findings at bc876bd; not a regression check)
-bunx oxlint --deny-warnings <paths>          # verified 08/12/2026 on explicit paths
+bunx oxlint --deny-warnings <paths>          # verified 08/12/2026 on explicit paths. func-style is an error; no-console and curly are warnings. New files must be clean: arrow const functions, process.stdout/stderr.write, braced blocks
 # bun fmt is superseded by prettier; don't use it.
 ```
 

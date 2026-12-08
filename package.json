@@ -8,7 +8,9 @@
     },
     "scripts": {
         "bench": "bun scripts/bench-startup.ts",
-        "build": "bun build --compile --minify --bytecode ./index.ts --outfile dist/rig",
+        "build": "bun scripts/build.ts",
+        "build:darwin-arm64": "bun scripts/build.ts darwin-arm64",
+        "build:darwin-x64": "bun scripts/build.ts darwin-x64",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "oxlint --deny-warnings",

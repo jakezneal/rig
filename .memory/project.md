@@ -34,7 +34,7 @@
 
 - Client: Apple Silicon MacBook Air (arm64) runs `rig connect`.
 - Host: Intel (x86_64) dev machine; this repo's checkout reports x86_64.
-- Dotfiles: `~/Code/personal/dotfiles` is the git repo the user edits and pushes; `~/dotfiles` is the installed, running copy.
+- Dotfiles: the user edits their dotfiles in a separate git repo and pushes; `~/dotfiles` is the installed, running copy. Agents never edit either.
 
 ## High-risk areas
 

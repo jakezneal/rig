@@ -31,7 +31,7 @@ Durable project decisions and why they were made. Newest first.
 - **Decision**: the README recommends `dist/rig` (compiled binary), for portability: no repo clone and no Bun needed on the machine.
 - **Context**: the source symlink is ~5 ms faster on a quiet machine, which the user judged unnoticeable.
 - **Alternatives considered**: symlink to `index.ts` (fastest, needs a clone and Bun); `bun add -g` of a published package (needs Bun).
-- **Consequences**: binaries are per OS/CPU; non-Intel or Linux hosts need a `--target` build.
+- **Consequences**: binaries are per OS/CPU. Since 08/12/2026 `bun run build` (`scripts/build.ts`, one `TARGETS` table) makes `dist/rig-darwin-arm64` (MacBook Air) and `dist/rig-darwin-x64` (Intel host) on one Mac; other platforms need a new `TARGETS` entry. The bench budget applies to both installs.
 - **Revisit when**: startup budget is at risk or cross-building becomes a burden.
 
 ## Template

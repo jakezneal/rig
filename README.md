@@ -2,24 +2,42 @@
 
 ## Install
 
-The compiled binary is the recommended install. It is chosen for portability, not speed: you can put it on any machine without cloning this repo and without Bun. The cost is about 5 ms per start. Measured 08/12/2026 (Intel Mac, 6 cores, Bun 1.4.5, `rig --help`, three rounds of 60 interleaved runs each after 5 warm-ups, load average about 8 to 9):
+The compiled binary is the recommended install. It is chosen for portability, not speed: no clone of this repo and no Bun on the machine that runs it. Each binary runs only on the OS and CPU it was built for. `dist/rig-darwin-arm64` is for an Apple Silicon Mac and `dist/rig-darwin-x64` is for an Intel Mac; `uname -m` prints `arm64` or `x86_64` to tell you which you have. Other platforms (Linux, Windows) are not built: add a target to `scripts/build.ts`. The cost is about 5 ms per start. Measured 08/12/2026 (Intel Mac, 6 cores, Bun 1.4.5, `rig --help`, three rounds of 60 interleaved runs each after 5 warm-ups, load average about 8 to 9):
 
-| How it starts                                    | Median across the three rounds | Notes                                               |
+| How it starts                                    | Median in each of three rounds | Notes                                               |
 | ------------------------------------------------ | ------------------------------ | --------------------------------------------------- |
 | Source, `bun index.ts`                           | 22.6, 22.3, 21.8 ms            | Reference only; not how either install runs it      |
 | Source, symlink to `index.ts` (the shebang path) | 24.8, 24.4, 24.0 ms            | The faster install; what the symlink below installs |
-| Compiled binary, `dist/rig`                      | 29.8, 29.2, 28.9 ms            | About 5 ms slower in every round                    |
+| Compiled binary, `dist/rig-darwin-x64`           | 29.8, 29.2, 28.9 ms            | About 5 ms slower in every round                    |
 
-On a heavily loaded machine (load average about 40) the order was unstable and the binary sometimes came out ahead, so don't take a speed decision from a busy machine.
+On a heavily loaded machine (load average about 40) the order was unstable and the binary sometimes came out ahead, so don't take a speed decision from a busy machine. The numbers are from the Intel Mac only; Apple Silicon is not measured. The binary row was measured before targets existed, under its old name, with the same build flags.
 
-Install the binary (needs Bun on the build machine only):
+Build both binaries (needs Bun on the build machine only):
 
 ```bash
 bun install
-bun run build && cp dist/rig ~/.local/bin/rig
+bun run build
 ```
 
-Rebuild it after every change. The faster alternative runs from source, needs this repo kept in place and needs `bun` on `PATH`:
+The first build for the other CPU downloads that CPU's Bun runtime once (it needs network and is cached in `~/.bun/install/cache`). The build checks each file's CPU type and the arm64 file's code signature, because an Intel Mac can't run the arm64 file. To check by hand: `file dist/rig-darwin-arm64`.
+
+Install on the Intel Mac that holds the repo:
+
+```bash
+install -m 755 dist/rig-darwin-x64 ~/.local/bin/rig
+```
+
+Install on the Apple Silicon Mac, pulling the file over ssh (replace the placeholders):
+
+```bash
+scp <build-mac>:<path-to-rig>/dist/rig-darwin-arm64 /tmp/rig-new
+install -m 755 /tmp/rig-new ~/.local/bin/rig && rm /tmp/rig-new
+rig --help
+```
+
+Use `install`, not `cp`. It writes a new file with a fresh modification time. Overwriting a binary in place can get it killed on Apple Silicon ("Killed: 9"), and the new time is what makes the shell-integration cache regenerate. If the file arrived by AirDrop or a browser and macOS blocks it, run `xattr -d com.apple.quarantine ~/.local/bin/rig`.
+
+Rebuild and reinstall after every change. The faster alternative runs from source, needs this repo kept in place and needs `bun` on `PATH`:
 
 ```bash
 bun install
@@ -66,7 +84,7 @@ if command -v rig >/dev/null 2>&1; then
 fi
 ```
 
-- The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh`. It is regenerated when the rig binary is newer than the cache. With the binary install, `cp dist/rig ~/.local/bin/rig` refreshes it by itself.
+- The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh`. It is regenerated when the rig binary is newer than the cache. With the binary install, `install -m 755 dist/rig-darwin-<arch> ~/.local/bin/rig` refreshes it by itself.
 - With the symlink install, the timestamp that counts is `index.ts`'s, so run `rm ~/.cache/rig-init.zsh` after pulling changes.
 - `jarvis.zsh` can stay until `rig code` exists. The two hooks use different variables and state folders, so they don't interact.
 
@@ -75,10 +93,10 @@ fi
 ```bash
 bun install      # install dependencies
 bun check        # type check
-bun fmt          # format the code
+bun run format   # format the code
 bun test         # unit and CLI tests, plus every parity case against the stored jarvis
-bun run build    # build the standalone binary at dist/rig
-bun run bench    # time `rig --help` for the two installs (the source symlink, dist/rig) plus `bun index.ts` as a reference, interleaved; exits 1 if the faster install's median is over 50 ms
+bun run build    # build dist/rig-darwin-arm64 and dist/rig-darwin-x64 and check each one's CPU type
+bun run bench    # time `rig --help` for the two installs (the source symlink, this Mac's dist/rig-darwin-<arch>) plus `bun index.ts` as a reference, interleaved; exits 1 if either install's median is over 50 ms (`--budget <ms>` to change)
 ```
 
 ## Parity with jarvis

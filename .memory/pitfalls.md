@@ -2,6 +2,13 @@
 
 Traps future agents and people should avoid. Newest first.
 
+## 08/12/2026: Cross-built binaries and installing them
+
+- **Symptom**: `dist/rig-darwin-arm64 --help` fails here with "bad CPU type in executable"; a binary copied over the old one on Apple Silicon is "Killed: 9"; the shell-init cache doesn't refresh.
+- **Cause**: this build Mac is Intel, so it can't run the arm64 build. Apple Silicon needs a valid signature (Bun's ad-hoc one is fine) and caches code signatures per inode. `cp -p`/in-place overwrites keep the old inode or mtime.
+- **How to avoid it**: check arm64 builds with `file`, `lipo -archs` and `codesign --verify` (the build script does this). Install with `install -m 755 <file> ~/.local/bin/rig`, never `cp` over the old file. Compare large binaries with `shasum` (`cmp` was killed on the ~98 MB file here).
+- **How to check**: `bun run build`; on the target Mac, `file ~/.local/bin/rig` and `rig --help`.
+
 ## 08/12/2026: Writing zsh in TypeScript and testing it on macOS
 
 - **Symptom**: generated zsh silently wrong; lint errors; path mismatches in tests; preexec never fires.
