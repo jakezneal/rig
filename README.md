@@ -4,11 +4,11 @@
 
 The compiled binary is the recommended install. It is chosen for portability, not speed: you can put it on any machine without cloning this repo and without Bun. The cost is about 5 ms per start. Measured 08/12/2026 (Intel Mac, 6 cores, Bun 1.4.5, `rig --help`, three rounds of 60 interleaved runs each after 5 warm-ups, load average about 8 to 9):
 
-| How it starts | Median across the three rounds | Notes |
-|---|---|---|
-| Source, `bun index.ts` | 22.6, 22.3, 21.8 ms | Reference only; not how either install runs it |
-| Source, symlink to `index.ts` (the shebang path) | 24.8, 24.4, 24.0 ms | The faster install; what the symlink below installs |
-| Compiled binary, `dist/rig` | 29.8, 29.2, 28.9 ms | About 5 ms slower in every round |
+| How it starts                                    | Median across the three rounds | Notes                                               |
+| ------------------------------------------------ | ------------------------------ | --------------------------------------------------- |
+| Source, `bun index.ts`                           | 22.6, 22.3, 21.8 ms            | Reference only; not how either install runs it      |
+| Source, symlink to `index.ts` (the shebang path) | 24.8, 24.4, 24.0 ms            | The faster install; what the symlink below installs |
+| Compiled binary, `dist/rig`                      | 29.8, 29.2, 28.9 ms            | About 5 ms slower in every round                    |
 
 On a heavily loaded machine (load average about 40) the order was unstable and the binary sometimes came out ahead, so don't take a speed decision from a busy machine.
 

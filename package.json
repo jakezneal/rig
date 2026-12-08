@@ -1,20 +1,23 @@
 {
     "name": "@jakezneal/rig",
-    "module": "index.ts",
-    "type": "module",
     "private": true,
+    "type": "module",
+    "module": "index.ts",
     "bin": {
         "rig": "./index.ts"
     },
     "scripts": {
-        "typecheck": "bun check",
-        "build": "bun build --compile --minify --bytecode ./index.ts --outfile dist/rig",
         "bench": "bun scripts/bench-startup.ts",
-        "parity:rig": "PARITY_TARGET=rig bun test test/parity",
+        "build": "bun build --compile --minify --bytecode ./index.ts --outfile dist/rig",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "oxlint --deny-warnings",
-        "lint:fix": "oxlint --fix"
+        "lint:fix": "oxlint --fix",
+        "parity:rig": "PARITY_TARGET=rig bun test test/parity",
+        "typecheck": "bun check"
+    },
+    "dependencies": {
+        "citty": "^0.2.2"
     },
     "devDependencies": {
         "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
@@ -27,8 +30,5 @@
     },
     "peerDependencies": {
         "typescript": "^7"
-    },
-    "dependencies": {
-        "citty": "^0.2.2"
     }
 }

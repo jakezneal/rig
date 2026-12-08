@@ -4,3 +4,10 @@ pnpm-lock.yaml
 yarn.lock
 bun.lock
 bun.lockb
+
+# shield-managed files (checksummed by .agents/shield.manifest)
+.agents/
+.claude/
+.skills/
+.memory/README.md
+.shield/
