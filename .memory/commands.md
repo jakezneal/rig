@@ -21,7 +21,7 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 08/12/2026: exit 0 (323 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test                      # verified 08/12/2026: exit 0 (448 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
 bun test test/parity          # verified 08/12/2026: parity cases against the stored jarvis.zsh (46 pass, 1 skip)
 bun run parity:rig            # verified 08/12/2026: same cases against rig; exit 0, 47 pass / 0 fail (full jarvis parity, Run 4)
 # single file or test:
@@ -55,3 +55,17 @@ bun --hot ./index.ts # watch mode with hot reload   (unverified)
 - No environment variables are needed yet. Bun loads `.env` automatically, and `.env*` files are gitignored.
 - Startup timing (08/12/2026, Intel Mac, Bun 1.4.5, load average ~8): `rig --help` ~22 ms via `bun index.ts`, ~24 ms via the shebang symlink, ~29 ms via `dist/rig`. At load average ~40 the order flips unpredictably, so don't decide anything from a saturated machine.
 - `bun fmt --check <paths>` works on explicit paths.
+
+## Release
+
+```sh
+bunx changeset                      # add a changeset for a user-facing change (manual bumps)
+bunx changeset status               # verified 08/12/2026: exit 0, lists pending bumps
+bun scripts/release-notes.ts <ver>  # print a CHANGELOG section; exit 1 with ⚠️ if missing
+rig --version                       # prints package.json version
+```
+
+- Releases come only from merging the bot's "Version Packages" PR (Changesets + `.github/workflows/release.yml`); never tag by hand. Never run `changeset version`/`publish` locally except in a scratch clone.
+- CI lints `index.ts src scripts` only (78 old findings remain in `test/parity/` and `.claude/hooks/`).
+- To test `rig self-update`'s network-error path offline: `HTTPS_PROXY=http://127.0.0.1:9`.
+- Bench 08/12/2026 at load ~1.9: symlink 24.6 ms, `dist/rig-darwin-x64` 31.4 ms.

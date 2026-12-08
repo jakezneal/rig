@@ -5,6 +5,9 @@ yarn.lock
 bun.lock
 bun.lockb
 
+# Written by Changesets
+CHANGELOG.md
+
 # shield-managed files (checksummed by .agents/shield.manifest)
 .agents/
 .claude/

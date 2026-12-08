@@ -4,6 +4,7 @@
 // Usage: bun scripts/build.ts [darwin-arm64 | darwin-x64 ...]   (no names builds all)
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { machOArch } from '../src/core/macho.ts';
 
 export const TARGETS = {
     'darwin-arm64': {
@@ -19,33 +20,9 @@ export const TARGETS = {
 } as const;
 
 export type TargetName = keyof typeof TARGETS;
-type Arch = (typeof TARGETS)[TargetName]['arch'];
 
-const MH_MAGIC_64 = [0xcf, 0xfa, 0xed, 0xfe];
-const CPU_TYPE_ARM64 = 0x0100000c;
-const CPU_TYPE_X86_64 = 0x01000007;
-
-/** CPU of a thin 64-bit Mach-O file from its first 8 bytes, or null for anything else. */
-export const machOArch = (header: Uint8Array): Arch | null => {
-    if (header.length < 8) {
-        return null;
-    }
-    if (!MH_MAGIC_64.every((byte, i) => header[i] === byte)) {
-        return null;
-    }
-    const cpu = new DataView(
-        header.buffer,
-        header.byteOffset,
-        header.byteLength,
-    ).getUint32(4, true);
-    if (cpu === CPU_TYPE_ARM64) {
-        return 'arm64';
-    }
-    if (cpu === CPU_TYPE_X86_64) {
-        return 'x64';
-    }
-    return null;
-};
+// Re-exported so the tests and other scripts keep importing it from here
+export { machOArch };
 
 export const nativeTarget = (
     platform: string = process.platform,

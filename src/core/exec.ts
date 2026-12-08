@@ -44,18 +44,22 @@ export const runInherit = async (cmd: string[]): Promise<number> => {
 };
 
 /**
- * Runs a program with no stdin, its stderr shown on this terminal, and its stdout captured.
- * Installs no signal handlers, so Ctrl-C stops both rig and the child. Returns the exit code
- * (or 128 plus the signal number) and everything the child wrote to stdout.
+ * Runs a program with no stdin, its stderr shown on this terminal (or discarded if `quiet`),
+ * and its stdout captured. Installs no signal handlers, so Ctrl-C stops both rig and the child.
+ * With `timeoutMs`, the child is killed if it is still running after that long. Returns the
+ * exit code (or 128 plus the signal number) and everything the child wrote to stdout.
  */
 export const runCapture = async (
     cmd: string[],
+    options: { timeoutMs?: number; quiet?: boolean } = {},
 ): Promise<{ exitCode: number; stdout: string }> => {
     const proc = Bun.spawn({
         cmd,
         stdin: 'ignore',
         stdout: 'pipe',
-        stderr: 'inherit',
+        stderr: options.quiet ? 'ignore' : 'inherit',
+        timeout: options.timeoutMs,
+        killSignal: 'SIGKILL',
     });
     const [stdout, code] = await Promise.all([
         new Response(proc.stdout).text(),

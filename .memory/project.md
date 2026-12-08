@@ -15,7 +15,7 @@
 
 ## Architecture
 
-`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect`, `code`, `claude` and `shell-init` are all implemented (full jarvis parity). `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script` (`ATTACH_SCRIPT`, `CLAUDE_SCRIPT`, `FOLDER_SCRIPT`), `connect`, `code`, `claude`, `shell-init`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
+`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect`, `code`, `claude` and `shell-init` are all implemented (full jarvis parity). `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script` (`ATTACH_SCRIPT`, `CLAUDE_SCRIPT`, `FOLDER_SCRIPT`), `connect`, `code`, `claude`, `shell-init`, `self-update`, `updater`, `macho`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
 
 ## Important paths
 
@@ -38,11 +38,11 @@
 
 ## High-risk areas
 
-- None identified yet (08/12/2026).
+- `src/core/updater.ts` (`rig self-update`: downloads and replaces a running binary) and `.github/workflows/release.yml` (repo write + OIDC permissions). Plan changes here as `high-risk`.
 
 ## External services
 
-- None.
+- GitHub Releases and the GitHub REST API (anonymous, read-only from `rig self-update`); GitHub Actions for CI and releases.
 
 ## Conventions
 

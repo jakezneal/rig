@@ -236,6 +236,93 @@ describe('shell-init', () => {
     });
 });
 
+describe('version', () => {
+    const expected = async () => {
+        const pkg = await Bun.file(resolve(root, 'package.json')).json();
+        return `${pkg.version}\n`;
+    };
+
+    test('package.json has a semver version and stays private', async () => {
+        const pkg = await Bun.file(resolve(root, 'package.json')).json();
+        expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+        expect(pkg.private).toBe(true);
+        expect(pkg.license).toBe('MIT');
+        expect(pkg.repository).toEqual({
+            type: 'git',
+            url: 'git+https://github.com/jakezneal/rig.git',
+        });
+    });
+
+    for (const flag of ['--version', '-v']) {
+        test(`rig ${flag} prints the package.json version`, async () => {
+            const r = rig(flag);
+            expect(r.exitCode).toBe(0);
+            expect(r.stderr).toBe('');
+            expect(r.stdout).toBe(await expected());
+        });
+    }
+
+    test('./index.ts --version prints the package.json version', async () => {
+        const direct = Bun.spawnSync({
+            cmd: [index, '--version'],
+            cwd: root,
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        expect(direct.exitCode).toBe(0);
+        expect(direct.stdout.toString()).toBe(await expected());
+    });
+});
+
+describe('self-update', () => {
+    test('rig --help lists self-update with its description', () => {
+        const { stdout } = rig('--help');
+        expect(stdout).toContain('self-update');
+        expect(stdout).toContain('Update rig to the latest GitHub release');
+    });
+
+    test('self-update --help works', () => {
+        const r = rigNoPath('self-update', '--help');
+        expect(r.exitCode).toBe(0);
+        expect(plain(Buffer.from(r.stdout))).toContain(
+            'Update rig to the latest GitHub release',
+        );
+    });
+
+    const bad: [string[], string][] = [
+        [['extra'], 'Expected no arguments'],
+        [['--x'], "Unknown option '--x'"],
+        [['--force'], "Unknown option '--force'"],
+    ];
+    for (const [args, reason] of bad) {
+        test(`rig self-update ${args.join(' ')} fails with a usage line`, () => {
+            const r = rigNoPath('self-update', ...args);
+            expect(r.exitCode).toBe(1);
+            expect(r.stdout).toBe('');
+            expect(r.stderr).toBe(`⚠️ ${reason}\nUsage: rig self-update\n`);
+        });
+    }
+
+    test('from source it refuses before any network access', () => {
+        const r = rigNoPath('self-update');
+        expect(r.exitCode).toBe(1);
+        expect(r.stdout).toBe('');
+        expect(r.stderr).toBe(
+            `⚠️ rig is running from source (${root}); update it with git pull in that checkout\n`,
+        );
+    });
+
+    test('commands/self-update.ts imports only citty at the top', async () => {
+        const source = await Bun.file(
+            resolve(root, 'src/commands/self-update.ts'),
+        ).text();
+        const statics = source.match(/^import .*$/gm) ?? [];
+        expect(statics).toEqual(["import { defineCommand } from 'citty';"]);
+        expect(source).toContain("await import('../core/self-update.ts')");
+        expect(source).toContain("await import('../core/updater.ts')");
+    });
+});
+
 describe('structure', () => {
     test('every entry in main.subCommands is a function, so commands load only when used', async () => {
         const { main } = await import('../src/cli.ts');
@@ -244,6 +331,7 @@ describe('structure', () => {
             'claude',
             'code',
             'connect',
+            'self-update',
             'shell-init',
         ]);
         for (const [, loader] of entries) {

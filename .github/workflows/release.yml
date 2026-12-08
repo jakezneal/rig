@@ -1,0 +1,129 @@
+name: Release
+
+on:
+    push:
+        branches:
+            - main
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+    contents: read
+
+jobs:
+    ci:
+        name: CI
+        permissions:
+            contents: read
+        uses: ./.github/workflows/ci.yml
+
+    release:
+        name: Release
+        needs: ci
+        runs-on: macos-latest
+        permissions:
+            contents: write
+            pull-requests: write
+            id-token: write
+            attestations: write
+        steps:
+            # changesets/action and gh use the token they are given; nothing here pushes with git
+            - name: Checkout Repo
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Changesets 3.1 needs Node ^22.11 || ^24 || >=26
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 24
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version-file: .bun-version
+
+            - name: Install Dependencies
+              run: bun install --frozen-lockfile
+
+            # Built and checked before the tag is pushed, so a release never lacks its assets
+            - name: Build
+              run: bun run build
+
+            - name: Install Rosetta
+              run: |
+                  if ! arch -x86_64 /usr/bin/true 2> /dev/null; then
+                      sudo softwareupdate --install-rosetta --agree-to-license
+                  fi
+
+            - name: Run the built binaries
+              run: |
+                  expected=$(bun -p "require('./package.json').version")
+                  arm64=$(dist/rig-darwin-arm64 --version)
+                  x64=$(arch -x86_64 dist/rig-darwin-x64 --version)
+                  echo "package.json $expected, arm64 $arm64, x64 $x64"
+                  test "$arm64" = "$expected"
+                  test "$x64" = "$expected"
+
+            - name: Checksums
+              run: cd dist && shasum -a 256 rig-darwin-arm64 rig-darwin-x64 > SHA256SUMS
+
+            # Opens the Version Packages PR while changesets are pending; after it merges,
+            # tags v<version>. The GitHub release is created below, with its assets.
+            - name: Create Release Pull Request or Tag
+              id: changesets
+              uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+              with:
+                  publish-script: bun run release
+                  create-github-releases: false
+
+            # Needed when this commit is tagged v<version> and that tag has no release yet,
+            # which also heals a rerun after a failure between tagging and releasing. Skipped
+            # while changesets are pending: the action then leaves the Version PR's branch,
+            # with the next version in package.json, checked out.
+            - name: Check for a missing release
+              id: check
+              if: steps.changesets.outputs.has-changesets == 'false'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  version=$(bun -p "require('./package.json').version")
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  refs=$(git ls-remote --tags origin "refs/tags/v$version" "refs/tags/v$version^{}")
+                  if [ -z "$refs" ]; then
+                      # With no changesets pending, the action tagged v$version unless that failed,
+                      # and it only warns when it does
+                      echo "::error::No tag v$version after changesets/action ran; check its warnings, then rerun this workflow"
+                      exit 1
+                  elif gh release view "v$version" > /dev/null 2>&1; then
+                      echo "Release v$version already exists"
+                      echo "needed=false" >> "$GITHUB_OUTPUT"
+                  else
+                      # The last line is the commit (an annotated tag's ^{} line sorts last)
+                      tagged=$(printf '%s\n' "$refs" | tail -n 1 | cut -f 1)
+                      head=$(git rev-parse HEAD)
+                      if [ "$tagged" != "$head" ]; then
+                          echo "::error::Tag v$version points at $tagged, not $head; rerun the release workflow for $tagged"
+                          exit 1
+                      fi
+                      echo "Tag v$version has no release; creating it"
+                      echo "needed=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Attest build provenance
+              if: steps.check.outputs.needed == 'true'
+              uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+              with:
+                  subject-path: |
+                      dist/rig-darwin-arm64
+                      dist/rig-darwin-x64
+
+            - name: Create GitHub release
+              if: steps.check.outputs.needed == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ steps.check.outputs.version }}
+              run: |
+                  bun scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/notes.md"
+                  gh release create "v$VERSION" dist/rig-darwin-arm64 dist/rig-darwin-x64 dist/SHA256SUMS --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

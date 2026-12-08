@@ -9,6 +9,13 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check arm64 builds with `file`, `lipo -archs` and `codesign --verify` (the build script does this). Install with `install -m 755 <file> ~/.local/bin/rig`, never `cp` over the old file. Compare large binaries with `shasum` (`cmp` was killed on the ~98 MB file here).
 - **How to check**: `bun run build`; on the target Mac, `file ~/.local/bin/rig` and `rig --help`.
 
+## 08/12/2026: Release pipeline and self-update traps
+
+- **Symptom**: a release run is green with no release; a Version PR never opens; tests break the checkout; codesign "fails" on x64.
+- **Cause**: changesets/action 2.1.2 only _warns_ if it can't create the tag (it creates a lightweight tag via the API, not git push) and passes `GITHUB_TOKEN` to the publish script; while changesets are pending it leaves the bumped package.json checked out. The Version PR needs the repo setting "Allow GitHub Actions to create and approve pull requests" (enabled 08/12/2026); bot PRs don't trigger CI. A pending-changeset-free main with an untagged version makes Changesets tag it. Bun's cross-built x64 output has an invalid signature (fine on Intel; only arm64 needs a valid one). In compiled Bun, `Bun.main` is under `/$bunfs/` and `process.execPath` is the real file. `process.exit()` in a signal handler skips `finally`, so cleanup must happen in the handler. The `security-review` skill needs `origin/HEAD` and committed diffs.
+- **How to avoid it**: keep the `has-changesets == 'false'` guard and the "No tag → exit 1" branch in release.yml (both tested); never give a temp dir in tests the same name as a module-level repo path (`rmSync(..., recursive)` would delete the checkout); use `install`/atomic rename for binaries.
+- **How to check**: `bun test test/workflows.test.ts test/core/updater.test.ts`.
+
 ## 08/12/2026: tmux targets match by prefix
 
 - **Symptom**: `tmux has-session -t personal/dotfiles` succeeds when only `personal/dotfiles-x` exists.

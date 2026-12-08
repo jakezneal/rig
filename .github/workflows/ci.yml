@@ -1,0 +1,66 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches:
+            - main
+    workflow_call:
+
+concurrency:
+    group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+    contents: read
+
+jobs:
+    checks:
+        name: Checks
+        # macOS, so the tests have /bin/zsh, codesign can check the arm64 build and both
+        # binaries can run (x64 under Rosetta)
+        runs-on: macos-latest
+        steps:
+            - name: Checkout Repo
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version-file: .bun-version
+
+            - name: Install Dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Type check
+              run: bun check
+
+            # Only rig's own code: test/parity and .claude/hooks still have lint findings
+            - name: Lint
+              run: bunx oxlint --deny-warnings index.ts src scripts
+
+            - name: Format
+              run: bun run format:check
+
+            - name: Test
+              run: bun test
+
+            - name: Build
+              run: bun run build
+
+            - name: Install Rosetta
+              run: |
+                  if ! arch -x86_64 /usr/bin/true 2> /dev/null; then
+                      sudo softwareupdate --install-rosetta --agree-to-license
+                  fi
+
+            - name: Run the built binaries
+              run: |
+                  expected=$(bun -p "require('./package.json').version")
+                  arm64=$(dist/rig-darwin-arm64 --version)
+                  x64=$(arch -x86_64 dist/rig-darwin-x64 --version)
+                  echo "package.json $expected, arm64 $arm64, x64 $x64"
+                  test "$arm64" = "$expected"
+                  test "$x64" = "$expected"

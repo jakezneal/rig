@@ -2,7 +2,36 @@
 
 ## Install
 
-The compiled binary is the recommended install. It is chosen for portability, not speed: no clone of this repo and no Bun on the machine that runs it. Each binary runs only on the OS and CPU it was built for. `dist/rig-darwin-arm64` is for an Apple Silicon Mac and `dist/rig-darwin-x64` is for an Intel Mac; `uname -m` prints `arm64` or `x86_64` to tell you which you have. Other platforms (Linux, Windows) are not built: add a target to `scripts/build.ts`. The cost is about 5 ms per start. Measured 08/12/2026 (Intel Mac, 6 cores, Bun 1.4.5, `rig --help`, three rounds of 60 interleaved runs each after 5 warm-ups, load average about 8 to 9):
+Download the binary for your Mac from the [latest release](https://github.com/jakezneal/rig/releases/latest). No clone of this repo and no Bun are needed. `uname -m` prints `arm64` on Apple Silicon and `x86_64` on an Intel Mac, which uses the `x64` file. With the GitHub CLI (`gh`):
+
+```bash
+case "$(uname -m)" in arm64) arch=arm64 ;; *) arch=x64 ;; esac
+cd "$(mktemp -d)"
+gh release download --repo jakezneal/rig --pattern "rig-darwin-$arch" --pattern SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing && install -m 755 "rig-darwin-$arch" ~/.local/bin/rig
+rig --version
+```
+
+Without `gh`, download the same two files with `curl`:
+
+```bash
+case "$(uname -m)" in arm64) arch=arm64 ;; *) arch=x64 ;; esac
+cd "$(mktemp -d)"
+base=https://github.com/jakezneal/rig/releases/latest/download
+curl -fL -O "$base/rig-darwin-$arch" -O "$base/SHA256SUMS"
+shasum -a 256 -c SHA256SUMS --ignore-missing && install -m 755 "rig-darwin-$arch" ~/.local/bin/rig
+rig --version
+```
+
+The checksum gates the install: if `shasum` reports `FAILED`, nothing is installed.
+
+Optionally, check that GitHub Actions built the file from this repo (needs `gh`, logged in): `gh attestation verify "rig-darwin-$arch" --repo jakezneal/rig`.
+
+Use `install`, not `cp`. It writes a new file with a fresh modification time. Overwriting a binary in place can get it killed on Apple Silicon ("Killed: 9"), and the new time is what makes the shell-integration cache regenerate. Files fetched with `gh` or `curl` aren't quarantined. If the file arrived by AirDrop or a browser and macOS blocks it, run `xattr -d com.apple.quarantine ~/.local/bin/rig`.
+
+### Build from source
+
+The compiled binary is the recommended install. It is chosen for portability, not speed. Each binary runs only on the OS and CPU it was built for: `rig-darwin-arm64` is for an Apple Silicon Mac and `rig-darwin-x64` for an Intel Mac. Other platforms (Linux, Windows) are not built: add a target to `scripts/build.ts`. The cost is about 5 ms per start. Measured 08/12/2026 (Intel Mac, 6 cores, Bun 1.4.5, `rig --help`, three rounds of 60 interleaved runs each after 5 warm-ups, load average about 8 to 9):
 
 | How it starts                                    | Median in each of three rounds | Notes                                               |
 | ------------------------------------------------ | ------------------------------ | --------------------------------------------------- |
@@ -35,8 +64,6 @@ install -m 755 /tmp/rig-new ~/.local/bin/rig && rm /tmp/rig-new
 rig --help
 ```
 
-Use `install`, not `cp`. It writes a new file with a fresh modification time. Overwriting a binary in place can get it killed on Apple Silicon ("Killed: 9"), and the new time is what makes the shell-integration cache regenerate. If the file arrived by AirDrop or a browser and macOS blocks it, run `xattr -d com.apple.quarantine ~/.local/bin/rig`.
-
 Rebuild and reinstall after every change. The faster alternative runs from source, needs this repo kept in place and needs `bun` on `PATH`:
 
 ```bash
@@ -45,6 +72,14 @@ ln -s "$PWD/index.ts" ~/.local/bin/rig
 ```
 
 Run `bun run bench` on a quiet machine to compare the two installs there.
+
+## Update
+
+```bash
+rig self-update
+```
+
+It asks GitHub for the latest release and does nothing if you already have it. Otherwise it downloads the binary for this Mac and checks it against the release's `SHA256SUMS`, checks its CPU type and (on Apple Silicon) its signature, and runs it once. Only then does it replace the installed file, in one step, with a new file, so the shell-integration cache refreshes. If any check fails, the installed rig is left as it was. It needs write access to the folder rig is installed in and never uses `sudo`. A source install (the symlink to `index.ts`) is updated with `git pull` instead.
 
 ## Usage
 
@@ -99,8 +134,22 @@ bun check        # type check
 bun run format   # format the code
 bun test         # unit and CLI tests, plus every parity case against the stored jarvis
 bun run build    # build dist/rig-darwin-arm64 and dist/rig-darwin-x64 and check each one's CPU type
+bunx changeset   # describe a change for the next release (see Releasing)
 bun run bench    # time `rig --help` for the two installs (the source symlink, this Mac's dist/rig-darwin-<arch>) plus `bun index.ts` as a reference, interleaved; exits 1 if either install's median is over 50 ms (`--budget <ms>` to change)
 ```
+
+## Releasing
+
+Versions follow semver and are managed with [Changesets](https://github.com/changesets/changesets). Never tag or create a release by hand.
+
+1. With each change worth releasing, run `bunx changeset`, pick `patch`, `minor` or `major`, write a one-line summary, and commit the new `.changeset/*.md` file with the change.
+2. Merge to `main`. The Release workflow runs CI, then opens or updates a "Version Packages" pull request that bumps `package.json` and writes `CHANGELOG.md`.
+3. Merge the Version Packages pull request. The workflow builds both binaries on macOS, checks that they run, tags `v<version>`, records build provenance, and creates the GitHub release with `rig-darwin-arm64`, `rig-darwin-x64` and `SHA256SUMS`. The release notes are that version's `CHANGELOG.md` entry.
+
+- The Version Packages pull request needs the repository setting Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" (enabled 08/12/2026). Leave it on.
+- Pull requests opened by the workflow don't trigger CI, so the Version Packages pull request shows no checks. CI runs again on merge, before anything is tagged. To see checks on the pull request first, close and reopen it.
+- If the workflow fails after tagging but before the release exists, rerun it: it creates the missing release. A tag that already has a release is left alone.
+- `bunx changeset status` shows what the next release will contain.
 
 ## Parity with jarvis
 

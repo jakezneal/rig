@@ -1,6 +1,12 @@
 {
     "name": "@jakezneal/rig",
+    "version": "0.0.0",
     "private": true,
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jakezneal/rig.git"
+    },
+    "license": "MIT",
     "type": "module",
     "module": "index.ts",
     "bin": {
@@ -11,17 +17,21 @@
         "build": "bun scripts/build.ts",
         "build:darwin-arm64": "bun scripts/build.ts darwin-arm64",
         "build:darwin-x64": "bun scripts/build.ts darwin-x64",
+        "changeset": "changeset",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "oxlint --deny-warnings",
         "lint:fix": "oxlint --fix",
         "parity:rig": "PARITY_TARGET=rig bun test test/parity",
-        "typecheck": "bun check"
+        "release": "changeset publish",
+        "typecheck": "bun check",
+        "version": "changeset version"
     },
     "dependencies": {
         "citty": "^0.2.2"
     },
     "devDependencies": {
+        "@changesets/cli": "^3.1.0",
         "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
         "@jakezneal/oxlint-config": "^0.2.0",
         "@jakezneal/prettier-config": "^0.3.0",

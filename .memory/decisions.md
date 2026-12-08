@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 08/12/2026: Versioning, releases and self-update
+
+- **Decision**: semver via Changesets (manual bumps, as in jakezneal/forge); `release.yml` on push to main runs CI, then changesets/action (Version Packages PR; on merge a `v<version>` tag), builds/smoke-tests both binaries on `macos-latest`, attests provenance and creates the GitHub Release with `rig-darwin-arm64`, `rig-darwin-x64` and `SHA256SUMS` in one `gh release create`. Never npm (`private: true`). First release 1.0.0 (parity complete). MIT licence. `rig self-update` fetches the latest release anonymously, pins the exact asset URL, verifies SHA-256, Mach-O CPU, codesign (arm64) and a smoke run, then atomically renames over the real file; refuses source installs; cleans up on SIGINT/SIGTERM/SIGHUP. The release build is not split into a read-only job (the changesets CLI needs the write token anyway).
+- **Context**: `.shield/runs/2026-12-08-releases/plan.md` and brief.
+- **Alternatives considered**: release-please/semantic-release (gitmoji breaks parsers); manual tags; letting changesets/action create releases; `gh` inside self-update; minisign/cosign.
+- **Consequences**: SHA256SUMS proves integrity, not authenticity. Revisit the job split if the release job gains a secret beyond GITHUB_TOKEN.
+- **Revisit when**: adding Linux targets or signing.
+
 ## 08/12/2026: rig code and rig claude
 
 - **Decision**: `rig code` resolves the folder with one `ssh -T <host> "sh -c '<FOLDER_SCRIPT>' '<host>' '<dir>'"` call (a constant one-line script, arguments `shQuote`d), then runs `code --remote ssh-remote+<host> [--profile P] <absolute path>`; ssh failures pass through unchanged. `rig claude` uses mosh with `CLAUDE_SCRIPT` (the same prologue as `ATTACH_SCRIPT`, then `has-session`/`new-session -d`, `new-window -n claude` running the absolute `claude` path, then `exec attach-session`, all with `-t =`). It opens a new window every run (A23). `cl` stays until `rig account` (A26). jarvis parity is complete (47/47).
