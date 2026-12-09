@@ -54,6 +54,16 @@ export const CLAUDE_SCRIPT = [
 export const FOLDER_SCRIPT =
     'dir="$HOME/$1"; if [ -d "$dir" ]; then printf "%s\\n" "$dir"; else printf "%s\\n" "⚠️ Folder $dir not found on $0" >&2; exit 1; fi';
 
+/**
+ * POSIX sh, run on the host by ssh as `sh -c <script> <host> <clientDir> <dir> <url>`. Fails if
+ * the client folder is missing, skips the clone if `<dir>/.git` exists, and otherwise runs
+ * `git clone`, whose exit code passes through. The Homebrew folders are appended to PATH, not
+ * prepended, so git-lfs and credential helpers are found without putting them ahead of the
+ * host's own PATH. One line with no single quote or double backslash, like FOLDER_SCRIPT.
+ */
+export const CLONE_SCRIPT =
+    'root="$HOME/$1"; dir="$HOME/$2"; PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"; if [ ! -d "$root" ]; then printf "%s\\n" "⚠️ Folder $root not found on $0" >&2; exit 1; fi; if [ -e "$dir/.git" ]; then printf "%s\\n" "📁 Already cloned: $dir on $0"; exit 0; fi; exec git clone -- "$3" "$dir"';
+
 /** Single-quotes a value for a POSIX shell, writing any `'` as `'\''`. */
 export const shQuote = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 
@@ -67,6 +77,26 @@ export const sshFolderArgs = (host: string, dir: string): string[] => [
     '-T',
     host,
     `sh -c ${shQuote(FOLDER_SCRIPT)} ${shQuote(host)} ${shQuote(dir)}`,
+];
+
+/**
+ * The ssh argument list (without the program) that clones `url` into `dir` on the host. With a
+ * terminal (`tty`), ssh gets `-t` so git's progress and any passphrase or host-key prompt work.
+ * `LogLevel=ERROR` hides ssh's informational lines, such as "Connection to … closed.", but
+ * still shows its errors.
+ */
+export const sshCloneArgs = (
+    host: string,
+    clientDir: string,
+    dir: string,
+    url: string,
+    tty: boolean,
+): string[] => [
+    tty ? '-t' : '-T',
+    '-o',
+    'LogLevel=ERROR',
+    host,
+    `sh -c ${shQuote(CLONE_SCRIPT)} ${shQuote(host)} ${shQuote(clientDir)} ${shQuote(dir)} ${shQuote(url)}`,
 ];
 
 /**

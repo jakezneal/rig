@@ -1,6 +1,5 @@
 import { parseArgv } from './argv.ts';
 import { isValidHost } from './names.ts';
-import { sshFolderArgs } from './remote-script.ts';
 import { resolveTarget, type Target } from './target.ts';
 
 export const CODE_USAGE =
@@ -14,11 +13,20 @@ export type CodePlan =
           target: Target;
           profile?: string;
           banner: string;
-          /** The ssh call (without the program) that prints the folder's path on the host. */
-          sshArgs: string[];
       };
 
-/** Checks the arguments and works out the ssh lookup. Pure: starts nothing. */
+/** What `rig code` prints before opening a project. */
+export const codeBanner = (
+    host: string,
+    label: string,
+    profile?: string,
+): string => {
+    const where =
+        profile === undefined ? 'VS Code' : `VS Code (profile: ${profile})`;
+    return `🧑‍💻 Opening ${host} [${label}] in ${where}...`;
+};
+
+/** Checks the arguments and works out what to open. Pure: starts nothing. */
 export const planCode = (rawArgs: readonly string[]): CodePlan => {
     const parsed = parseArgv(rawArgs, ['profile']);
     if ('error' in parsed) {
@@ -47,15 +55,12 @@ export const planCode = (rawArgs: readonly string[]): CodePlan => {
     if ('error' in target) {
         return { ok: false, message: target.error, usage: false };
     }
-    const where =
-        profile === undefined ? 'VS Code' : `VS Code (profile: ${profile})`;
     return {
         ok: true,
         host,
         target,
         profile,
-        banner: `🧑‍💻 Opening ${host} [${target.label}] in ${where}...`,
-        sshArgs: sshFolderArgs(host, target.dir),
+        banner: codeBanner(host, target.label, profile),
     };
 };
 

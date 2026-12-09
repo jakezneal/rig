@@ -91,6 +91,9 @@ rig connect jarvis personal dotfiles --session two   # a second session in the s
 rig code jarvis personal dotfiles            # open ~/Code/personal/dotfiles on the host in VS Code (Remote-SSH)
 rig code jarvis personal dotfiles --profile Terraform   # the same, with a VS Code profile
 rig claude jarvis personal dotfiles          # a new Claude window in that tmux session, then attach
+rig clone jarvis personal git@github.com:me/dotfiles.git              # clone into ~/Code/personal/dotfiles on the host
+rig clone jarvis personal https://github.com/me/site.git web --code   # clone into ~/Code/personal/web, then open it in VS Code
+rig clone jarvis personal git@github.com:me/dotfiles.git --claude     # clone, then a Claude window
 rig host add box --hostname 100.64.0.7 --user me   # add a host to ~/.ssh/config.d/rig.conf
 rig host update box --port 2222              # change only the options given
 rig host delete box                          # remove the host's block
@@ -98,6 +101,8 @@ rig host list                                # the hosts rig manages
 ```
 
 The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
+
+`rig clone` needs `git` on the host and the host's own access to the repo: a key or credential helper on the host, or agent forwarding set in your ssh config. rig gives git a terminal, so passphrase and host-key prompts work. `~/Code/<client>` must already exist. If the folder is already a git repo, rig skips the clone and still opens it.
 
 ## Hosts
 

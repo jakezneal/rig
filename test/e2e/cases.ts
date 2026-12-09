@@ -595,6 +595,285 @@ export const codeCases: RunCase[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// rig clone
+// ---------------------------------------------------------------------------
+
+const REPO = 'git@github.com:me/dotfiles.git';
+const clientOnly: Setup = { remoteDirs: ['Code/personal'] };
+const withClaude: Setup = {
+    ...clientOnly,
+    accounts: ['personal'],
+    extraFakes: ['claude'],
+};
+/** The clone's ssh call. Only the start is compared: the script is covered by test/core/remote-script.test.ts. */
+const cloneSsh: CallExpect = {
+    program: 'ssh',
+    argsPrefix: ['-T', '-o', 'LogLevel=ERROR', 'jarvis'],
+};
+const gitClone = (url: string, name: string): CallExpect => ({
+    program: 'git',
+    args: ['clone', '--', url, `<REMOTE_HOME>/Code/personal/${name}`],
+});
+const lookupSsh: CallExpect = { program: 'ssh', argsPrefix: ['-T', 'jarvis'] };
+const openCode = (...profile: string[]): CallExpect => ({
+    program: 'code',
+    args: [
+        '--remote',
+        'ssh-remote+jarvis',
+        ...profile,
+        '<REMOTE_HOME>/Code/personal/dotfiles',
+    ],
+});
+const claudeCalls: CallExpect[] = [
+    moshCall,
+    { program: 'tmux', args: ['has-session', '-t', '=personal/dotfiles'] },
+    {
+        program: 'tmux',
+        argsPrefix: ['new-window', '-t', '=personal/dotfiles:'],
+    },
+    { program: 'tmux', args: ['attach-session', '-t', '=personal/dotfiles'] },
+];
+const noCalls = (...outputIncludes: string[]): Expect => ({
+    exitCode: 1,
+    outputIncludes,
+    calls: [],
+});
+
+export const cloneCases: RunCase[] = [
+    {
+        title: 'clones into ~/Code/<client>/<repo> and opens nothing',
+        args: ['clone', 'jarvis', 'personal', REPO],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                `📦 Cloning ${REPO} into jarvis [personal/dotfiles]...`,
+            ],
+            calls: [cloneSsh, gitClone(REPO, 'dotfiles')],
+        },
+    },
+    {
+        title: 'the folder name ignores a trailing .git/',
+        args: [
+            'clone',
+            'jarvis',
+            'personal',
+            'https://github.com/me/dotfiles.git/',
+        ],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            calls: [
+                cloneSsh,
+                gitClone('https://github.com/me/dotfiles.git/', 'dotfiles'),
+            ],
+        },
+    },
+    {
+        title: 'an explicit name sets the folder',
+        args: ['clone', 'jarvis', 'personal', REPO, 'dots'],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            outputIncludes: ['into jarvis [personal/dots]'],
+            calls: [cloneSsh, gitClone(REPO, 'dots')],
+        },
+    },
+    {
+        title: '--code opens the clone in VS Code',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code'],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '🧑‍💻 Opening jarvis [personal/dotfiles] in VS Code...',
+            ],
+            calls: [
+                cloneSsh,
+                gitClone(REPO, 'dotfiles'),
+                lookupSsh,
+                openCode(),
+            ],
+        },
+    },
+    {
+        title: '--code --profile=P passes the profile to code',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code', '--profile=P'],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            outputIncludes: ['in VS Code (profile: P)...'],
+            calls: [
+                cloneSsh,
+                gitClone(REPO, 'dotfiles'),
+                lookupSsh,
+                openCode('--profile', 'P'),
+            ],
+        },
+    },
+    {
+        title: '--code before the positionals',
+        args: ['clone', 'jarvis', '--code', 'personal', REPO],
+        setup: clientOnly,
+        expect: {
+            exitCode: 0,
+            calls: [
+                cloneSsh,
+                gitClone(REPO, 'dotfiles'),
+                lookupSsh,
+                openCode(),
+            ],
+        },
+    },
+    {
+        title: '--claude opens a Claude window in the clone',
+        args: ['clone', 'jarvis', 'personal', REPO, '--claude'],
+        setup: withClaude,
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '🚀 Launching Claude on jarvis [personal/dotfiles] via Mosh...',
+            ],
+            calls: [cloneSsh, gitClone(REPO, 'dotfiles'), ...claudeCalls],
+        },
+    },
+    {
+        title: '--code --claude opens VS Code first, then Claude',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code', '--claude'],
+        setup: withClaude,
+        expect: {
+            exitCode: 0,
+            outputMatches: [
+                'Cloning [\\s\\S]*Opening jarvis \\[personal/dotfiles\\] in VS Code[\\s\\S]*Launching Claude on jarvis \\[personal/dotfiles\\]',
+            ],
+            calls: [
+                cloneSsh,
+                gitClone(REPO, 'dotfiles'),
+                lookupSsh,
+                openCode(),
+                ...claudeCalls,
+            ],
+        },
+    },
+    {
+        title: 'an existing clone is reused: no git call, still opened',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code'],
+        setup: { remoteDirs: ['Code/personal/dotfiles/.git'] },
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '📁 Already cloned: <REMOTE_HOME>/Code/personal/dotfiles on jarvis',
+            ],
+            calls: [cloneSsh, lookupSsh, openCode()],
+        },
+    },
+    {
+        title: "a non-empty folder that isn't a repo: git's error and exit code, nothing opened",
+        args: ['clone', 'jarvis', 'personal', REPO, '--code'],
+        setup: { remoteDirs: ['Code/personal/dotfiles/src'] },
+        expect: {
+            exitCode: 128,
+            outputIncludes: ['already exists'],
+            calls: [cloneSsh, gitClone(REPO, 'dotfiles')],
+        },
+    },
+    {
+        title: 'a missing client folder fails on the host with no git call',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code'],
+        setup: {},
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                '⚠️ Folder <REMOTE_HOME>/Code/personal not found on jarvis',
+            ],
+            calls: [cloneSsh],
+        },
+    },
+    {
+        title: "a failed clone passes git's exit code through and opens nothing",
+        args: ['clone', 'jarvis', 'personal', REPO, '--code', '--claude'],
+        setup: { ...withClaude, env: { FAKE_GIT_FAIL: '1' } },
+        expect: {
+            exitCode: 128,
+            outputIncludes: ['repository not found'],
+            calls: [cloneSsh, gitClone(REPO, 'dotfiles')],
+        },
+    },
+    {
+        title: "a failed VS Code step passes its exit code through and Claude isn't launched",
+        args: ['clone', 'jarvis', 'personal', REPO, '--code', '--claude'],
+        setup: { ...withClaude, env: { FAKE_CODE_EXIT: '3' } },
+        expect: {
+            exitCode: 3,
+            calls: [
+                cloneSsh,
+                gitClone(REPO, 'dotfiles'),
+                lookupSsh,
+                openCode(),
+            ],
+        },
+    },
+    {
+        title: '--code with no code CLI: nothing is cloned',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code'],
+        setup: { ...clientOnly, missing: ['code'] },
+        expect: noCalls(
+            "⚠️ The VS Code CLI (code) is not installed (Command Palette: Shell Command: Install 'code' command in PATH)",
+        ),
+    },
+    {
+        title: '--claude with no mosh: nothing is cloned',
+        args: ['clone', 'jarvis', 'personal', REPO, '--claude'],
+        setup: { ...withClaude, missing: ['mosh'] },
+        expect: noCalls('⚠️ mosh is not installed (brew install mosh)'),
+    },
+    {
+        title: 'too many arguments',
+        args: ['clone', 'jarvis', 'personal', REPO, 'dots', 'x'],
+        setup: clientOnly,
+        expect: noCalls('Expected 3 or 4 arguments'),
+    },
+    {
+        title: 'an unknown option',
+        args: ['clone', 'jarvis', 'personal', REPO, '--open'],
+        setup: clientOnly,
+        expect: noCalls("⚠️ Unknown option '--open'"),
+    },
+    {
+        title: '--code=x',
+        args: ['clone', 'jarvis', 'personal', REPO, '--code=x'],
+        setup: clientOnly,
+        expect: noCalls('⚠️ --code takes no value'),
+    },
+    {
+        title: '--profile without --code',
+        args: ['clone', 'jarvis', 'personal', REPO, '--profile', 'P'],
+        setup: clientOnly,
+        expect: noCalls('⚠️ --profile needs --code'),
+    },
+    {
+        title: 'an invalid client',
+        args: ['clone', 'jarvis', 'bad$c', REPO],
+        setup: clientOnly,
+        expect: invalid('bad$c'),
+    },
+    {
+        title: 'a URL with a space',
+        args: ['clone', 'jarvis', 'personal', 'a b'],
+        setup: clientOnly,
+        expect: noCalls("⚠️ Invalid repository URL 'a b'"),
+    },
+    {
+        title: 'a URL with no folder name',
+        args: ['clone', 'jarvis', 'personal', 'https://github.com/'],
+        setup: clientOnly,
+        expect: noCalls(
+            "⚠️ Can't work out a folder name from 'https://github.com/'; give one: rig clone <host> <client> <url> <name>",
+        ),
+    },
+];
+
+// ---------------------------------------------------------------------------
 // rig shell-init zsh: the folder hook
 // ---------------------------------------------------------------------------
 

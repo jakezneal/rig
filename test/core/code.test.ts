@@ -2,20 +2,20 @@ import { describe, expect, test } from 'bun:test';
 import {
     CODE_USAGE,
     codeArgs,
+    codeBanner,
     parseFolderReply,
     planCode,
 } from '../../src/core/code.ts';
-import { sshFolderArgs } from '../../src/core/remote-script.ts';
 
 describe('planCode', () => {
     test('client and repo', () => {
         const p = planCode(['jarvis', 'personal', 'dotfiles']);
+        expect(p).not.toHaveProperty('sshArgs');
         expect(p).toMatchObject({
             ok: true,
             host: 'jarvis',
             profile: undefined,
             banner: '🧑‍💻 Opening jarvis [personal/dotfiles] in VS Code...',
-            sshArgs: sshFolderArgs('jarvis', 'Code/personal/dotfiles'),
         });
         if (p.ok) {
             expect(p.target.dir).toBe('Code/personal/dotfiles');
@@ -25,7 +25,6 @@ describe('planCode', () => {
         expect(planCode(['jarvis', 'personal'])).toMatchObject({
             ok: true,
             banner: '🧑‍💻 Opening jarvis [personal] in VS Code...',
-            sshArgs: sshFolderArgs('jarvis', 'Code/personal'),
         });
     });
     test('a profile, before the positionals', () => {
@@ -35,7 +34,6 @@ describe('planCode', () => {
             ok: true,
             profile: 'Terraform',
             banner: '🧑‍💻 Opening jarvis [google/site/web] in VS Code (profile: Terraform)...',
-            sshArgs: sshFolderArgs('jarvis', 'Code/google/site/web'),
         });
     });
     test('the last --profile wins, and spaces are kept', () => {
@@ -75,6 +73,19 @@ describe('planCode', () => {
     test('usage text', () => {
         expect(CODE_USAGE).toBe(
             'Usage: rig code <host> <client> [repo[/subfolder...]] [--profile <name>]',
+        );
+    });
+});
+
+describe('codeBanner', () => {
+    test('without a profile', () => {
+        expect(codeBanner('jarvis', 'personal/dotfiles')).toBe(
+            '🧑‍💻 Opening jarvis [personal/dotfiles] in VS Code...',
+        );
+    });
+    test('with a profile', () => {
+        expect(codeBanner('jarvis', 'c', 'P')).toBe(
+            '🧑‍💻 Opening jarvis [c] in VS Code (profile: P)...',
         );
     });
 });

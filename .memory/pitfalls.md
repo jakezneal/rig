@@ -72,6 +72,34 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check `$#` before `shift 2`; strip ANSI codes and match upper-case names; resolve remote paths on the host.
 - **How to check**: `bun test`.
 
+## 09/12/2026: Host-side PATH, git and quoting in remote scripts
+
+- **Symptom**: a test runs a real program; a "git missing" end-to-end case is refused; a remote command breaks on a csh/tcsh host; ssh prints "Connection to … closed.".
+- **Cause**: host scripts that prepend PATH entries put real `/usr/local/bin` programs ahead of the fakes. `/usr/bin/git` always exists on macOS. csh and tcsh expand `!` history references even inside single quotes (also under `csh -c`), so `!` in a `shQuote`d value breaks quoting and `!#` re-inserts the command line. `ssh -t` prints "Connection … closed." at INFO level.
+- **How to avoid it**: append, never prepend, PATH entries in remote scripts; test "git missing" through the script's own behaviour, not the harness; never let `!` reach a remote shell (`rig clone` rejects it in URLs); use `-o LogLevel=ERROR`, not `-q` (which hides real errors).
+- **How to check**: `bun test test/core/remote-script.test.ts test/e2e/clone.test.ts`; `/bin/tcsh -c "<joined ssh string>"` in a fake-PATH sandbox.
+
+## 09/12/2026: In-place edits from agents must use absolute paths
+
+- **Symptom**: a scratch-copy edit lands in the real worktree.
+- **Cause**: a chain like `rsync … && cd <scratch> && sed -i … relative/path` runs `sed -i` in the current folder when an earlier step fails.
+- **How to avoid it**: give `sed -i`/`perl -i` absolute paths, never rely on a preceding `cd`.
+- **How to check**: `git status` in the worktree before and after scratch work.
+
+## 09/12/2026: OpenSSH config parsing differs from a naive parser
+
+- **Symptom**: rig edits or lists a block that ssh applies to different aliases, or misses a duplicate.
+- **Cause** (checked with `ssh -G -F`, OpenSSH 9.9p2): `Host` patterns match the alias case-sensitively as typed. A keyword ends at space, tab, CR, LF, `"` or `=`, so `"Host" x`, `=Host x` and ` = Host x` are `Host` lines, and a form feed is part of the keyword. Values split only at space and tab, so a `#` right after a form feed or CR is not a comment. Quotes are removed anywhere in a pattern (`Host rig"-"demo`). Trailing space, tab, CR, LF and form feed are stripped per line. A leading UTF-8 BOM makes the file invalid. `Include` doesn't expand `{a,b}`. `IdentityFile2` is an alias of `IdentityFile`. Included files that are group/world-writable are rejected, and an `Include` after a `Host`/`Match` applies only to that block. Bun.Glob's `*` matches dot folders and `**` crosses folders, unlike ssh's glob.
+- **How to avoid it**: refuse odd lines rather than model them; keep rig.conf 0600; check edits with ssh as the oracle.
+- **How to check**: run `ssh -G -F <file> <alias>` before and after an edit for every alias (other aliases must be unchanged); also test with `IgnoreUnknown *` at the top, or ssh rejects most odd lines and hides disagreements. `ssh -G -F` with relative `Include`s resolves against the passwd home; use absolute paths. `ssh -G` output includes the local account name as the default `user`, so don't paste it into reports, and it may print "Pseudo-terminal will not be allocated" on stderr.
+
+## 09/12/2026: Sandboxed manual runs of rig
+
+- **Symptom**: `bun` not found, `rm -rf "$H"` blocked, or a sandbox HOME gaining `Library/Caches/bun`.
+- **Cause**: `bun` isn't in `/usr/bin:/bin`; Claude Code's safety check blocks `rm -rf` on a path from command substitution; Bun writes its transpiler cache under `$HOME`.
+- **How to avoid it**: call `~/.bun/bin/bun` by full path, use a literal scratchpad path for sandbox homes, and ignore `Library/Caches/bun`. In zsh helpers, use `${=cmd}` to split a stored command string.
+- **How to check**: `ls` the sandbox HOME afterwards.
+
 ## Template
 
 ### DD/MM/YYYY: Pitfall title

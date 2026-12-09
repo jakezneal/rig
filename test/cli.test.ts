@@ -76,6 +76,20 @@ describe('help', () => {
         expect(exitCode).toBe(0);
         expect(stdout).toMatch(/<HOST> <CLIENT> \[REPO\]/);
     });
+
+    test('rig --help lists clone; clone --help shows its arguments and flags', () => {
+        const top = rig('--help');
+        expect(top.stdout).toMatch(/^\s+clone\b/m);
+        expect(top.stdout).toContain(
+            'Clone a repo into a client folder on a host, then optionally open it',
+        );
+        const { exitCode, stdout } = rig('clone', '--help');
+        expect(exitCode).toBe(0);
+        expect(stdout).toContain('<HOST> <CLIENT> <URL> [NAME]');
+        expect(stdout).toContain('--code');
+        expect(stdout).toContain('--claude');
+        expect(stdout).toContain('--profile');
+    });
 });
 
 // PATH is an empty folder, so a bug that gets past the argument checks can't reach a real
@@ -157,7 +171,7 @@ describe('code and claude argument errors (empty PATH)', () => {
         expect(r.stderr).toBe('⚠️ mosh is not installed (brew install mosh)\n');
     });
 
-    for (const name of ['code', 'claude']) {
+    for (const name of ['code', 'claude', 'clone']) {
         test(`commands/${name}.ts imports only citty at the top`, async () => {
             const source = await Bun.file(
                 resolve(root, `src/commands/${name}.ts`),
@@ -169,6 +183,89 @@ describe('code and claude argument errors (empty PATH)', () => {
             expect(source).not.toContain('not implemented yet');
         });
     }
+});
+
+describe('clone argument errors (empty PATH)', () => {
+    const URL = 'git@github.com:me/dotfiles.git';
+    const USAGE =
+        'Usage: rig clone <host> <client> <url> [name] [--code] [--claude] [--profile <name>]\n';
+    const GIVE_ONE = 'give one: rig clone <host> <client> <url> <name>';
+    const bad: [string[], string][] = [
+        [
+            ['clone', 'jarvis', 'personal', URL, 'dots', 'x'],
+            `⚠️ Expected 3 or 4 arguments: <host> <client> <url> [name]\n${USAGE}`,
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--open'],
+            `⚠️ Unknown option '--open'\n${USAGE}`,
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--code=x'],
+            `⚠️ --code takes no value\n${USAGE}`,
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--claude=x'],
+            `⚠️ --claude takes no value\n${USAGE}`,
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--profile', 'P'],
+            '⚠️ --profile needs --code\n',
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--code', '--profile='],
+            '⚠️ --profile needs a VS Code profile name\n',
+        ],
+        [['clone', 'bad$h', 'personal', URL], "⚠️ Invalid host 'bad$h'\n"],
+        [
+            ['clone', 'jarvis', 'bad$c', URL],
+            "⚠️ Invalid name 'bad$c' (use letters, numbers, ., - and _, not starting with -)\n",
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, 'a/b'],
+            "⚠️ Invalid name 'a/b' (use letters, numbers, ., - and _, not starting with -)\n",
+        ],
+        [
+            ['clone', 'jarvis', 'personal', 'a b'],
+            "⚠️ Invalid repository URL 'a b' (no spaces, quotes, backslashes or !)\n",
+        ],
+        [
+            ['clone', 'jarvis', 'personal', "it's"],
+            "⚠️ Invalid repository URL 'it's' (no spaces, quotes, backslashes or !)\n",
+        ],
+        [
+            ['clone', 'jarvis', 'personal', 'https://x/y!z'],
+            "⚠️ Invalid repository URL 'https://x/y!z' (no spaces, quotes, backslashes or !)\n",
+        ],
+        [
+            ['clone', 'jarvis', 'personal', 'https://github.com/'],
+            `⚠️ Can't work out a folder name from 'https://github.com/'; ${GIVE_ONE}\n`,
+        ],
+        [
+            ['clone', 'jarvis', 'personal', 'https://example.com/a%20b'],
+            `⚠️ Can't use 'a%20b' from the URL as a folder name; ${GIVE_ONE}\n`,
+        ],
+        [['clone', 'jarvis', 'personal', URL], '⚠️ ssh is not installed\n'],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--claude'],
+            '⚠️ mosh is not installed (brew install mosh)\n',
+        ],
+        [
+            ['clone', 'jarvis', 'personal', URL, '--claude', '--code'],
+            "⚠️ The VS Code CLI (code) is not installed (Command Palette: Shell Command: Install 'code' command in PATH)\n",
+        ],
+    ];
+    for (const [args, stderr] of bad) {
+        test(`rig ${args.join(' ')} exits 1 with its message`, () => {
+            const r = rigNoPath(...args);
+            expect(r.exitCode).toBe(1);
+            expect(r.stdout).toBe('');
+            expect(r.stderr).toBe(stderr);
+        });
+    }
+
+    test('rig clone jarvis personal exits 1 (citty shows its usage)', () => {
+        expect(rigNoPath('clone', 'jarvis', 'personal').exitCode).toBe(1);
+    });
 });
 
 describe('shell-init', () => {
@@ -329,6 +426,7 @@ describe('structure', () => {
         const entries = Object.entries(main.subCommands ?? {});
         expect(entries.map(([name]) => name).sort()).toEqual([
             'claude',
+            'clone',
             'code',
             'connect',
             'host',

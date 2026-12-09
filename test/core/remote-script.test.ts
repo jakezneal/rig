@@ -13,11 +13,13 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
     ATTACH_SCRIPT,
     CLAUDE_SCRIPT,
+    CLONE_SCRIPT,
     FOLDER_SCRIPT,
     MOSH_SERVER_OPTION,
     moshArgs,
     SESSION_VAR,
     shQuote,
+    sshCloneArgs,
     sshFolderArgs,
     STATE_FOLDER,
 } from '../../src/core/remote-script.ts';
@@ -572,6 +574,169 @@ describe('moshArgs with a script', () => {
             'c',
             'c/my_repo',
             'c:my_repo',
+        ]);
+    });
+});
+
+describe('CLONE_SCRIPT', () => {
+    test('is one line with no single quote or double backslash', () => {
+        expect(CLONE_SCRIPT).not.toContain("'");
+        expect(CLONE_SCRIPT).not.toContain('\\\\');
+        expect(CLONE_SCRIPT).not.toContain('\n');
+    });
+
+    /** A sandbox with a git fake that writes one argument per line, and exits with $FAKE_GIT_EXIT. */
+    const cloneSandbox = () => {
+        const sb = sandbox({ tmux: false });
+        const git = join(sb.bin, 'git');
+        writeFileSync(
+            git,
+            `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${sb.log}"\nexit "\${FAKE_GIT_EXIT:-0}"\n`,
+        );
+        chmodSync(git, 0o755);
+        return sb;
+    };
+
+    const runClone = (
+        cmd: string[],
+        sb: ReturnType<typeof cloneSandbox>,
+        env: Record<string, string> = {},
+    ) => {
+        const proc = Bun.spawnSync({
+            cmd,
+            env: { HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, ...env },
+            stdin: 'ignore',
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        return {
+            exitCode: proc.exitCode,
+            stdout: proc.stdout.toString(),
+            stderr: proc.stderr.toString(),
+            git: existsSync(sb.log)
+                ? readFileSync(sb.log, 'utf8').trimEnd().split('\n')
+                : null,
+        };
+    };
+
+    const url = 'git@github.com:me/dotfiles.git';
+    const cloneArgs = () => ['myhost', 'Code/c', 'Code/c/r', url];
+
+    const behaves = (
+        name: string,
+        command: (shell: string, a: string[]) => string[],
+        shell: string,
+    ) => {
+        describe(name, () => {
+            test('a missing client folder fails first, naming the path and host', () => {
+                const sb = cloneSandbox();
+                const r = runClone(command(shell, cloneArgs()), sb);
+                expect(r.exitCode).toBe(1);
+                expect(r.stdout).toBe('');
+                expect(r.stderr).toBe(
+                    `⚠️ Folder ${sb.home}/Code/c not found on myhost\n`,
+                );
+                expect(r.git).toBeNull();
+            });
+            test('an existing .git prints the notice and exits 0 with no git call', () => {
+                const sb = cloneSandbox();
+                mkdirSync(join(sb.home, 'Code/c/r/.git'), { recursive: true });
+                const r = runClone(command(shell, cloneArgs()), sb);
+                expect(r.exitCode).toBe(0);
+                expect(r.stdout).toBe(
+                    `📁 Already cloned: ${sb.home}/Code/c/r on myhost\n`,
+                );
+                expect(r.stderr).toBe('');
+                expect(r.git).toBeNull();
+            });
+            test('calls git clone with the URL and the folder', () => {
+                const sb = cloneSandbox();
+                mkdirSync(join(sb.home, 'Code/c'), { recursive: true });
+                const r = runClone(command(shell, cloneArgs()), sb);
+                expect(r.exitCode).toBe(0);
+                expect(r.git).toEqual([
+                    'clone',
+                    '--',
+                    url,
+                    `${sb.home}/Code/c/r`,
+                ]);
+            });
+            test("passes git's exit code through", () => {
+                const sb = cloneSandbox();
+                mkdirSync(join(sb.home, 'Code/c'), { recursive: true });
+                const r = runClone(command(shell, cloneArgs()), sb, {
+                    FAKE_GIT_EXIT: '128',
+                });
+                expect(r.exitCode).toBe(128);
+            });
+            test('an argument is never evaluated', () => {
+                const sb = cloneSandbox();
+                const marker = join(sb.root, 'pwned');
+                const inj = `$(touch ${marker})`;
+                for (let i = 0; i < 4; i++) {
+                    const a = cloneArgs();
+                    a[i] = inj;
+                    runClone(command(shell, a), sb);
+                }
+                mkdirSync(join(sb.home, 'Code/c'), { recursive: true });
+                const r = runClone(
+                    command(shell, [inj, 'Code/c', 'Code/c/r', inj]),
+                    sb,
+                );
+                expect(r.git).toEqual([
+                    'clone',
+                    '--',
+                    inj,
+                    `${sb.home}/Code/c/r`,
+                ]);
+                expect(existsSync(marker)).toBe(false);
+            });
+        });
+    };
+
+    for (const shell of shells) {
+        behaves(shell, (sh, a) => [sh, '-c', CLONE_SCRIPT, ...a], shell);
+    }
+
+    // ssh joins its arguments with spaces and the host's login shell parses the result
+    const loginShells = ['/bin/sh', '/bin/bash', '/bin/zsh'].filter((s) =>
+        existsSync(s),
+    );
+    for (const shell of loginShells) {
+        behaves(
+            `sshCloneArgs under ${shell}`,
+            (sh, a) => {
+                const [host, clientDir, dir, repo] = a as [
+                    string,
+                    string,
+                    string,
+                    string,
+                ];
+                const ssh = sshCloneArgs(host, clientDir, dir, repo, false);
+                expect(ssh).toHaveLength(5);
+                return [sh, '-c', ssh[4] as string];
+            },
+            shell,
+        );
+    }
+});
+
+describe('sshCloneArgs', () => {
+    test('-t with a terminal, -T without, and every value quoted', () => {
+        const remote = `sh -c ${shQuote(CLONE_SCRIPT)} 'h' 'Code/c' 'Code/c/r' 'u'`;
+        expect(sshCloneArgs('h', 'Code/c', 'Code/c/r', 'u', true)).toEqual([
+            '-t',
+            '-o',
+            'LogLevel=ERROR',
+            'h',
+            remote,
+        ]);
+        expect(sshCloneArgs('h', 'Code/c', 'Code/c/r', 'u', false)).toEqual([
+            '-T',
+            '-o',
+            'LogLevel=ERROR',
+            'h',
+            remote,
         ]);
     });
 });

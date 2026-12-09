@@ -2,6 +2,22 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 09/12/2026: rig host and the rig.conf format
+
+- **Decision**: `rig host add|update|delete|list` manage `~/.ssh/config.d/rig.conf` only. `~/.ssh/config` is never written; it is read only to warn when the `Include` is missing or sits after a `Host`/`Match`. The user adds `Include config.d/rig.conf` by hand. Flags only: `--hostname`, `--user`, `--port`, `--identity-file`; at least one for add/update. rig manages single-alias `Host` blocks and only those four keywords in them; every other line is kept byte for byte. A block runs from `Host`/`Match` through its last option plus indented comments directly below; column-0 comments and anything after a blank line belong to what follows. `delete` keeps comments above the `Host` line and removes at most one blank line. Rewritten lines keep their trailing comment and line ending. Lines rig can't read safely (a keyword starting with `=` or containing a quote or form feed, a quoted `Host` pattern) make update, delete and list refuse with "fix it by hand". Names are looked up case-insensitively; messages print the file's spelling. `list` shows rig's managed blocks only. Values pass strict allowlists before any file access. Writes are an exclusive 0600 temp file in `config.d`, fsync, then rename; created folders are 0700; a symlinked or non-regular `rig.conf`, or invalid UTF-8, is refused. Paths come from `homedir()` (follows `$HOME`), so tests isolate with `HOME` and no rig env var exists.
+- **Context**: `.shield/runs/2026-12-09-rig-host/plan.md`; user answers Q1–Q4 (all A) and the fix-round decisions on 09/12/2026.
+- **Alternatives considered**: rig owns the file and refuses foreign lines; canonical rewrite dropping unknown lines; a sidecar data file generating rig.conf; ProxyJump/IdentitiesOnly or a generic `--option`; listing every host from the main config; interactive prompts; following a symlinked rig.conf; quoting values instead of allowlists; modelling ssh's quoting fully instead of refusing odd lines.
+- **Consequences**: other ssh options are added by hand and survive rig's edits. `delete` has no undo. Two simultaneous `rig host` runs can lose an update. Known issue R11: a form feed or CR typed directly before `#` on a `Host` line lets rig edit a block ssh applies to other aliases (fix: refuse lines containing `\f` or a mid-line `\r`).
+- **Revisit when**: another option is needed often, prompts or `list --all` are wanted, rig.conf needs to live in dotfiles (symlink), or R11 bites.
+
+## 09/12/2026: rig clone
+
+- **Decision**: `rig clone <host> <client> <url> [name] [--code [--profile P]] [--claude]`. The name comes from the URL the way git does it (except that a `scheme://` URL with no path gives no name), or from the optional fourth argument. The clone runs over `ssh <-t if stdin is a terminal, else -T> -o LogLevel=ERROR <host> "sh -c '<CLONE_SCRIPT>' …"`, a constant one-line script with values passed through `shQuote`. The script appends `/usr/local/bin:/opt/homebrew/bin` to PATH, requires `~/Code/<client>` to exist, skips the clone with "Already cloned" if `<dir>/.git` exists, and otherwise runs `exec git clone -- <url> <dir>`. ssh and git exit codes pass through. Then `--code` runs `openInCode` (`src/core/launch.ts`, shared with `rig code`) and `--claude` runs the `CLAUDE_SCRIPT` mosh call, VS Code first; a failing step stops the rest. URLs with whitespace, control characters, `'`, `\` or `!` are rejected. `parseArgv` gained boolean flags (`flags: string[]`).
+- **Context**: `.shield/runs/2026-12-09-rig-clone/plan.md`; the user chose Q1 B (reuse an existing clone), Q2 A (missing client folder fails), Q3 A (both flags allowed), Q4 A (optional name argument) on 09/12/2026.
+- **Alternatives considered**: `ssh -T` with captured output; cloning inside mosh; `-q`; matching `origin`; creating the client folder; `--open code|claude`; `owner/repo` shorthand.
+- **Consequences**: git access is the host's own (rig adds no `-A`); a missing Claude account is found only after the clone; a URL containing credentials is printed in the banner.
+- **Revisit when**: adding git option passthrough, shorthand URLs or `rig account`.
+
 ## 09/12/2026: Parity scaffolding removed; rig-only end-to-end tests
 
 - **Decision**: the stored `jarvis.zsh`, the behaviour catalogue, `docs/jarvis-parity.md` and `parity:rig` are gone. The harness lives on in `test/e2e/` as per-command case arrays (`connectCases`, `codeCases`, `hookCases`) identified by title. CI lints `test/`.

@@ -27,8 +27,7 @@ export default defineCommand({
         },
     },
     async run({ rawArgs }) {
-        const { CODE_USAGE, codeArgs, parseFolderReply, planCode } =
-            await import('../core/code.ts');
+        const { CODE_USAGE, planCode } = await import('../core/code.ts');
         const plan = planCode(rawArgs);
         if (!plan.ok) {
             process.stderr.write(`⚠️ ${plan.message}\n`);
@@ -38,8 +37,7 @@ export default defineCommand({
             process.exitCode = 1;
             return;
         }
-        const { findProgram, runCapture, runInherit } =
-            await import('../core/exec.ts');
+        const { findProgram } = await import('../core/exec.ts');
         const code = findProgram('code');
         if (code === null) {
             process.stderr.write(
@@ -55,23 +53,13 @@ export default defineCommand({
             return;
         }
         process.stdout.write(`${plan.banner}\n`);
-        // The host prints the folder's real path, or its own error on stderr
-        const lookup = await runCapture([ssh, ...plan.sshArgs]);
-        if (lookup.exitCode !== 0) {
-            process.exitCode = lookup.exitCode;
-            return;
-        }
-        const folder = parseFolderReply(lookup.stdout);
-        if (folder === null) {
-            process.stderr.write(
-                `⚠️ Couldn't read the project folder's path from ${plan.host}\n`,
-            );
-            process.exitCode = 1;
-            return;
-        }
-        process.exitCode = await runInherit([
+        const { openInCode } = await import('../core/launch.ts');
+        process.exitCode = await openInCode({
+            ssh,
             code,
-            ...codeArgs(plan.host, folder, plan.profile),
-        ]);
+            host: plan.host,
+            dir: plan.target.dir,
+            profile: plan.profile,
+        });
     },
 });

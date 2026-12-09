@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { CLAUDE_USAGE, planClaude } from '../../src/core/claude.ts';
+import {
+    CLAUDE_USAGE,
+    claudeBanner,
+    planClaude,
+} from '../../src/core/claude.ts';
 import {
     CLAUDE_SCRIPT,
     MOSH_SERVER_OPTION,
@@ -74,6 +78,14 @@ describe('planClaude', () => {
     test('usage text', () => {
         expect(CLAUDE_USAGE).toBe(
             'Usage: rig claude <host> <client> [repo[/subfolder...]]',
+        );
+    });
+});
+
+describe('claudeBanner', () => {
+    test('the text rig claude prints', () => {
+        expect(claudeBanner('jarvis', 'personal/dotfiles')).toBe(
+            '🚀 Launching Claude on jarvis [personal/dotfiles] via Mosh...',
         );
     });
 });
