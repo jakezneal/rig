@@ -37,9 +37,9 @@ jobs:
             - name: Type check
               run: bun check
 
-            # Only rig's own code: test/parity and .claude/hooks still have lint findings
+            # Not .claude/hooks: shield-managed, and it still has lint findings
             - name: Lint
-              run: bunx oxlint --deny-warnings index.ts src scripts
+              run: bunx oxlint --deny-warnings index.ts src scripts test
 
             - name: Format
               run: bun run format:check

@@ -2,9 +2,17 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 09/12/2026: Parity scaffolding removed; rig-only end-to-end tests
+
+- **Decision**: the stored `jarvis.zsh`, the behaviour catalogue, `docs/jarvis-parity.md` and `parity:rig` are gone. The harness lives on in `test/e2e/` as per-command case arrays (`connectCases`, `codeCases`, `hookCases`) identified by title. CI lints `test/`.
+- **Context**: v1.0.0 is installed and working on both Macs.
+- **Alternatives considered**: delete the harness; keep the two-target mode.
+- **Consequences**: rig's behaviour is defined by its own tests; nothing compares it with jarvis any more. The old deliberate-difference notes (A1–A26) remain only in old run plans.
+- **Revisit when**: n/a.
+
 ## 08/12/2026: Versioning, releases and self-update
 
-- **Decision**: semver via Changesets (manual bumps, as in jakezneal/forge); `release.yml` on push to main runs CI, then changesets/action (Version Packages PR; on merge a `v<version>` tag), builds/smoke-tests both binaries on `macos-latest`, attests provenance and creates the GitHub Release with `rig-darwin-arm64`, `rig-darwin-x64` and `SHA256SUMS` in one `gh release create`. Never npm (`private: true`). First release 1.0.0 (parity complete). MIT licence. `rig self-update` fetches the latest release anonymously, pins the exact asset URL, verifies SHA-256, Mach-O CPU, codesign (arm64) and a smoke run, then atomically renames over the real file; refuses source installs; cleans up on SIGINT/SIGTERM/SIGHUP. The release build is not split into a read-only job (the changesets CLI needs the write token anyway).
+- **Decision**: semver via Changesets (manual bumps, as in jakezneal/forge); `release.yml` on push to main runs CI, then changesets/action (Version Packages PR; on merge a `v<version>` tag), builds/smoke-tests both binaries on `macos-latest`, attests provenance and creates the GitHub Release with `rig-darwin-arm64`, `rig-darwin-x64` and `SHA256SUMS` in one `gh release create`. Never npm (`private: true`). First release 1.0.0. MIT licence. `rig self-update` fetches the latest release anonymously, pins the exact asset URL, verifies SHA-256, Mach-O CPU, codesign (arm64) and a smoke run, then atomically renames over the real file; refuses source installs; cleans up on SIGINT/SIGTERM/SIGHUP. The release build is not split into a read-only job (the changesets CLI needs the write token anyway).
 - **Context**: `.shield/runs/2026-12-08-releases/plan.md` and brief.
 - **Alternatives considered**: release-please/semantic-release (gitmoji breaks parsers); manual tags; letting changesets/action create releases; `gh` inside self-update; minisign/cosign.
 - **Consequences**: SHA256SUMS proves integrity, not authenticity. Revisit the job split if the release job gains a secret beyond GITHUB_TOKEN.
@@ -12,9 +20,9 @@ Durable project decisions and why they were made. Newest first.
 
 ## 08/12/2026: rig code and rig claude
 
-- **Decision**: `rig code` resolves the folder with one `ssh -T <host> "sh -c '<FOLDER_SCRIPT>' '<host>' '<dir>'"` call (a constant one-line script, arguments `shQuote`d), then runs `code --remote ssh-remote+<host> [--profile P] <absolute path>`; ssh failures pass through unchanged. `rig claude` uses mosh with `CLAUDE_SCRIPT` (the same prologue as `ATTACH_SCRIPT`, then `has-session`/`new-session -d`, `new-window -n claude` running the absolute `claude` path, then `exec attach-session`, all with `-t =`). It opens a new window every run (A23). `cl` stays until `rig account` (A26). jarvis parity is complete (47/47).
+- **Decision**: `rig code` resolves the folder with one `ssh -T <host> "sh -c '<FOLDER_SCRIPT>' '<host>' '<dir>'"` call (a constant one-line script, arguments `shQuote`d), then runs `code --remote ssh-remote+<host> [--profile P] <absolute path>`; ssh failures pass through unchanged. `rig claude` uses mosh with `CLAUDE_SCRIPT` (the same prologue as `ATTACH_SCRIPT`, then `has-session`/`new-session -d`, `new-window -n claude` running the absolute `claude` path, then `exec attach-session`, all with `-t =`). It opens a new window every run (A23). `cl` stays until `rig account` (A26).
 - **Context**: Run 4 (`.shield/runs/2026-12-08-rig-code-claude/plan.md`); A19–A26 accepted.
-- **Alternatives considered**: a local `~` path (J21); `pwd -P`; ssh then connect for claude; `$SHELL -lic claude`; reusing an existing claude window.
+- **Alternatives considered**: a local `~` path (expanded on the client); `pwd -P`; ssh then connect for claude; `$SHELL -lic claude`; reusing an existing claude window.
 - **Consequences**: an ssh-config `RemoteCommand` for the host breaks the lookup (fix later with `-o RemoteCommand=none`); a `claude` path with spaces would break. `sshFolderArgs`, `codeArgs`, `parseFolderReply` and `moshArgs(host, target, CLAUDE_SCRIPT)` take a host and target so `rig clone` can reuse them.
 - **Revisit when**: building `rig clone` or `rig account`.
 
@@ -34,12 +42,12 @@ Durable project decisions and why they were made. Newest first.
 - **Consequences**: Bun stays as mosh's parent for the session. `rig code`/`claude` should reuse `parseArgv`, `resolveTarget` and `exec.ts`; Run 3's hook should reuse `SESSION_VAR` and `STATE_FOLDER`.
 - **Revisit when**: a host needs a non-POSIX login shell.
 
-## 08/12/2026: rig architecture (from the jarvis parity run)
+## 08/12/2026: rig architecture
 
-- **Decision**: rig is a citty CLI with one file per command in `src/commands/` (groups such as `host` and `account` in subfolders), each loaded lazily; pure logic lives in `src/core/`. Hosts come from `~/.ssh/config`, never from rig's config. The server half is a POSIX sh script sent as mosh's remote command, so hosts need only tmux. An optional `${XDG_CONFIG_HOME:-~/.config}/rig/config.toml` holds overrides only. Default host layout is `~/Code/<client>`, Claude account = client name. The last-folder hook and completion come from `rig shell-init zsh`, guarded with `command -v rig` in dotfiles. Later `rig host` will manage only its own `~/.ssh/config.d/rig.conf` via one `Include` line.
-- **Context**: replacing the `jarvis` Zsh function; startup speed matters; see `.shield/runs/2026-12-08-jarvis-parity-and-rig-structure/plan.md`.
+- **Decision**: rig is a citty CLI with one file per command in `src/commands/` (groups such as `host` and `account` in subfolders), each loaded lazily; pure logic lives in `src/core/`. Hosts come from `~/.ssh/config`, never from rig's config. The server half is a POSIX sh script sent as mosh's remote command, so hosts need only tmux. An optional `${XDG_CONFIG_HOME:-~/.config}/rig/config.toml` holds overrides only. Default host layout is `~/Code/<client>`, Claude account = client name. The last-folder hook and completion come from `rig shell-init zsh`, guarded with `command -v rig` in dotfiles. Later `rig host` will manage only its own `~/.ssh/config.d/rig.conf`, never the main `~/.ssh/config`; the user adds the one `Include` line by hand (09/12/2026), and rig never writes it.
+- **Context**: startup speed matters; see `.shield/runs/2026-12-08-jarvis-parity-and-rig-structure/plan.md`.
 - **Alternatives considered**: rig installed on hosts as `rig attach` (version skew, Bun stays as tmux's parent); editing `~/.ssh/config` in place; a rig-only host database invisible to ssh/mosh/VS Code.
-- **Consequences**: parity is measured by one case table in `test/parity/` run against a stored copy of jarvis.zsh and against rig.
+- **Consequences**: end-to-end behaviour is pinned by the case tables in `test/e2e/`, run against rig with fake mosh, ssh, tmux and code.
 - **Revisit when**: a host can't run sh+tmux, or a second layout appears.
 
 ## 08/12/2026: install rig as the compiled binary

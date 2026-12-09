@@ -14,15 +14,15 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
     CLAUDE_SCRIPT,
     MOSH_SERVER_OPTION,
-} from '../src/core/remote-script.ts';
+} from '../../src/core/remote-script.ts';
 import {
     evaluate,
     fakesSource,
     runConnectCase,
-    type ConnectCase,
-} from './parity/harness.ts';
+    type RunCase,
+} from './harness.ts';
 
-const root = resolve(import.meta.dir, '..');
+const root = resolve(import.meta.dir, '../..');
 const index = resolve(root, 'index.ts');
 
 const roots: string[] = [];
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 /**
- * A sandbox whose PATH holds only its fakes plus /usr/bin:/bin: the parity mosh fake, which
+ * A sandbox whose PATH holds only its fakes plus /usr/bin:/bin: the shared mosh fake, which
  * runs the remote command with the remote home, and its own tmux and claude fakes.
  */
 const sandbox = () => {
@@ -78,8 +78,8 @@ const run = (sb: ReturnType<typeof sandbox>, env: Record<string, string>) => {
         env: {
             HOME: sb.local,
             PATH: `${sb.fakes}:/usr/bin:/bin`,
-            PARITY_LOG: sb.log,
-            PARITY_REMOTE_HOME: sb.remote,
+            FAKE_LOG: sb.log,
+            FAKE_REMOTE_HOME: sb.remote,
             ...env,
         },
         stdin: Buffer.from('\n'),
@@ -182,29 +182,26 @@ describe('rig claude (sandboxed)', () => {
     });
 });
 
-describe('rig claude through the parity harness', () => {
+describe('rig claude (e2e harness)', () => {
     const base = {
         kind: 'run' as const,
-        covers: [],
-        jarvis: { skip: 'rig only' },
-        rig: ['claude', 'jarvis', 'personal', 'dotfiles'],
+        args: ['claude', 'jarvis', 'personal', 'dotfiles'],
     };
     const personal = {
         remoteDirs: ['Code/personal/dotfiles'],
         accounts: ['personal'],
     };
-    const check = (c: ConnectCase) => {
-        const failures = evaluate(c, 'rig', runConnectCase(c, 'rig'));
+    const check = (c: RunCase) => {
+        const failures = evaluate(c, runConnectCase(c));
         if (failures.length > 0) {
-            throw new Error(`${c.id} failed:\n${failures.join('\n')}`);
+            throw new Error(failures.join('\n'));
         }
     };
 
     test('claude missing on the host: the Enter pause, exit 1', () => {
         check({
             ...base,
-            id: 'CL1',
-            title: 'rig only: claude not found on the host',
+            title: 'claude not found on the host',
             setup: personal,
             expect: {
                 exitCode: 1,
@@ -225,8 +222,7 @@ describe('rig claude through the parity harness', () => {
     test('mosh missing: exit 1, no calls', () => {
         check({
             ...base,
-            id: 'CL2',
-            title: 'rig only: mosh missing',
+            title: 'mosh missing',
             setup: { ...personal, missing: ['mosh'] },
             expect: {
                 exitCode: 1,

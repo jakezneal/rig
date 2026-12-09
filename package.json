@@ -22,7 +22,6 @@
         "format:check": "prettier --check .",
         "lint": "oxlint --deny-warnings",
         "lint:fix": "oxlint --fix",
-        "parity:rig": "PARITY_TARGET=rig bun test test/parity",
         "release": "changeset publish",
         "typecheck": "bun check",
         "version": "changeset version"

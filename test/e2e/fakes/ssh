@@ -14,4 +14,4 @@ done
 [ $# -gt 0 ] && shift
 [ $# -eq 0 ] && exit 0
 # Real ssh joins the remaining arguments with spaces, and the remote shell parses the result again
-exec env -u XDG_STATE_HOME HOME="$PARITY_REMOTE_HOME" ZDOTDIR="$PARITY_REMOTE_HOME/.config/zsh" /bin/sh -c "$*"
+exec env -u XDG_STATE_HOME HOME="$FAKE_REMOTE_HOME" ZDOTDIR="$FAKE_REMOTE_HOME/.config/zsh" /bin/sh -c "$*"

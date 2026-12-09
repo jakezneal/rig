@@ -124,7 +124,6 @@ fi
 
 - The cache is `${XDG_CACHE_HOME:-$HOME/.cache}/rig-init.zsh`. It is regenerated when the rig binary is newer than the cache. With the binary install, `install -m 755 dist/rig-darwin-<arch> ~/.local/bin/rig` refreshes it by itself.
 - With the symlink install, the timestamp that counts is `index.ts`'s, so run `rm ~/.cache/rig-init.zsh` after pulling changes.
-- rig now covers everything jarvis does, so you can remove `jarvis.zsh` from your dotfiles once you've tried `rig code` and `rig claude` for real. Until then the two hooks use different variables and state folders, so they don't interact. Agents never edit the dotfiles.
 
 ## Develop
 
@@ -132,7 +131,7 @@ fi
 bun install      # install dependencies
 bun check        # type check
 bun run format   # format the code
-bun test         # unit and CLI tests, plus every parity case against the stored jarvis
+bun test         # unit, CLI and end-to-end tests (see Tests)
 bun run build    # build dist/rig-darwin-arm64 and dist/rig-darwin-x64 and check each one's CPU type
 bunx changeset   # describe a change for the next release (see Releasing)
 bun run bench    # time `rig --help` for the two installs (the source symlink, this Mac's dist/rig-darwin-<arch>) plus `bun index.ts` as a reference, interleaved; exits 1 if either install's median is over 50 ms (`--budget <ms>` to change)
@@ -151,15 +150,16 @@ Versions follow semver and are managed with [Changesets](https://github.com/chan
 - If the workflow fails after tagging but before the release exists, rerun it: it creates the missing release. A tag that already has a release is left alone.
 - `bunx changeset status` shows what the next release will contain.
 
-## Parity with jarvis
-
-rig is at parity with `jarvis`: `rig connect`, `rig shell-init` and `rig code` pass all 47 cases.
-
-`docs/jarvis-parity.md` lists every behaviour of the `jarvis` zsh function and how rig matches it. The tests in `test/parity/` run one table of cases against both.
+## Tests
 
 ```bash
-bun test                 # the table against the stored copy of jarvis.zsh (all pass)
-bun run parity:rig       # the same table against rig; the cases passing are the parity measure (47 pass, 0 fail)
+bun test            # everything
+bun test test/e2e   # end-to-end tests only
 ```
 
-The tests need `/bin/zsh`. They use fake `mosh`, `ssh`, `tmux` and `code` programs and temporary home folders.
+The end-to-end tests in `test/e2e/` run the real rig against fake `mosh`, `ssh`, `tmux` and `code` programs. `PATH` is limited to the fakes plus `/usr/bin:/bin`, and `HOME`, `ZDOTDIR` and `XDG_STATE_HOME` point inside a temporary folder. The fakes record every call, and the host side runs against a separate fake home, so the tests never touch the network, your home or a real host. They need `/bin/zsh`.
+
+Check by hand:
+
+- **The Enter pause:** `rig connect jarvis personal nope` keeps the error on screen until you press Enter.
+- **The preexec hook:** in two panes of one rig session, run a command in one pane, then in the other; the state file holds the second pane's folder.

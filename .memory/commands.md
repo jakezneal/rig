@@ -21,9 +21,8 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 08/12/2026: exit 0 (448 pass, 1 skip). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
-bun test test/parity          # verified 08/12/2026: parity cases against the stored jarvis.zsh (46 pass, 1 skip)
-bun run parity:rig            # verified 08/12/2026: same cases against rig; exit 0, 47 pass / 0 fail (full jarvis parity, Run 4)
+bun test                      # verified 09/12/2026: exit 0 (399 pass). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test test/e2e             # verified 09/12/2026: end-to-end, real rig against fakes (49 pass)
 # single file or test:
 bun test path/to/file.test.ts                # unverified
 bun test -t "name of test"                   # unverified
@@ -37,7 +36,7 @@ bun run typecheck    # package.json script, runs bun check   (verified 08/12/202
 bun run format:check # prettier --check .   (verified 08/12/2026: exit 0)
 bun run format       # prettier --write .; shield paths are in .prettierignore
 bunx prettier --check <paths>                # works on explicit paths
-bun run lint         # oxlint --deny-warnings   (08/12/2026: exits 1 — 78 pre-existing findings at bc876bd; not a regression check)
+bun run lint         # oxlint --deny-warnings   (09/12/2026: exits 1 — 15 findings, all in shield-managed `.claude/hooks/`; not a regression check)
 bunx oxlint --deny-warnings <paths>          # verified 08/12/2026 on explicit paths. func-style is an error; no-console and curly are warnings. New files must be clean: arrow const functions, process.stdout/stderr.write, braced blocks
 # bun fmt is superseded by prettier; don't use it.
 ```
@@ -66,6 +65,6 @@ rig --version                       # prints package.json version
 ```
 
 - Releases come only from merging the bot's "Version Packages" PR (Changesets + `.github/workflows/release.yml`); never tag by hand. Never run `changeset version`/`publish` locally except in a scratch clone.
-- CI lints `index.ts src scripts` only (78 old findings remain in `test/parity/` and `.claude/hooks/`).
+- CI lints `index.ts src scripts test`; `.claude/hooks/` is excluded (shield-managed, has findings).
 - To test `rig self-update`'s network-error path offline: `HTTPS_PROXY=http://127.0.0.1:9`.
 - Bench 08/12/2026 at load ~1.9: symlink 24.6 ms, `dist/rig-darwin-x64` 31.4 ms.

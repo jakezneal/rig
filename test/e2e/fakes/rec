@@ -1,4 +1,4 @@
-# Sourced by the fake programs. Appends one record to $PARITY_LOG:
+# Sourced by the fake programs. Appends one record to $FAKE_LOG:
 # program name, then each argument, separated by \037, record ended by \036.
 rec() {
     _name="$1"
@@ -9,5 +9,5 @@ rec() {
             printf '\037%s' "$_a"
         done
         printf '\036'
-    } >>"$PARITY_LOG"
+    } >>"$FAKE_LOG"
 }

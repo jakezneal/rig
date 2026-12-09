@@ -121,7 +121,7 @@ describe('ci.yml', () => {
         const expected = [
             'bun install --frozen-lockfile',
             'bun check',
-            'bunx oxlint --deny-warnings index.ts src scripts',
+            'bunx oxlint --deny-warnings index.ts src scripts test',
             'bun run format:check',
             'bun test',
             'bun run build',
