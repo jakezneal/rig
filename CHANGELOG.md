@@ -1,5 +1,12 @@
 # @jakezneal/rig
 
+## 1.1.0
+
+### Minor Changes
+
+- d8033a5: Added `rig clone`: clone a repo into a client folder on a host, then optionally open it in VS Code (`--code`) or Claude (`--claude`).
+- 5641f1b: Added `rig host add`, `update`, `delete` and `list` to manage ssh hosts in `~/.ssh/config.d/rig.conf`.
+
 ## 1.0.0
 
 ### Major Changes
