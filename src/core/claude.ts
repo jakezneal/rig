@@ -10,6 +10,10 @@ export type ClaudePlan =
     | { ok: false; message: string; usage: boolean }
     | { ok: true; banner: string; args: string[] };
 
+/** What `rig claude` prints before launching. */
+export const claudeBanner = (host: string, label: string): string =>
+    `🚀 Launching Claude on ${host} [${label}] via Mosh...`;
+
 /** Checks the arguments and works out the mosh call. Pure: starts nothing. */
 export const planClaude = (rawArgs: readonly string[]): ClaudePlan => {
     const parsed = parseArgv(rawArgs, []);
@@ -33,7 +37,7 @@ export const planClaude = (rawArgs: readonly string[]): ClaudePlan => {
     }
     return {
         ok: true,
-        banner: `🚀 Launching Claude on ${host} [${target.label}] via Mosh...`,
+        banner: claudeBanner(host, target.label),
         args: moshArgs(host, target, CLAUDE_SCRIPT),
     };
 };

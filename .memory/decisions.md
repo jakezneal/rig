@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 09/12/2026: rig clone
+
+- **Decision**: `rig clone <host> <client> <url> [name] [--code [--profile P]] [--claude]`. The name comes from the URL the way git does it (except that a `scheme://` URL with no path gives no name), or from the optional fourth argument. The clone runs over `ssh <-t if stdin is a terminal, else -T> -o LogLevel=ERROR <host> "sh -c '<CLONE_SCRIPT>' …"`, a constant one-line script with values passed through `shQuote`. The script appends `/usr/local/bin:/opt/homebrew/bin` to PATH, requires `~/Code/<client>` to exist, skips the clone with "Already cloned" if `<dir>/.git` exists, and otherwise runs `exec git clone -- <url> <dir>`. ssh and git exit codes pass through. Then `--code` runs `openInCode` (`src/core/launch.ts`, shared with `rig code`) and `--claude` runs the `CLAUDE_SCRIPT` mosh call, VS Code first; a failing step stops the rest. URLs with whitespace, control characters, `'`, `\` or `!` are rejected. `parseArgv` gained boolean flags (`flags: string[]`).
+- **Context**: `.shield/runs/2026-12-09-rig-clone/plan.md`; the user chose Q1 B (reuse an existing clone), Q2 A (missing client folder fails), Q3 A (both flags allowed), Q4 A (optional name argument) on 09/12/2026.
+- **Alternatives considered**: `ssh -T` with captured output; cloning inside mosh; `-q`; matching `origin`; creating the client folder; `--open code|claude`; `owner/repo` shorthand.
+- **Consequences**: git access is the host's own (rig adds no `-A`); a missing Claude account is found only after the clone; a URL containing credentials is printed in the banner.
+- **Revisit when**: adding git option passthrough, shorthand URLs or `rig account`.
+
 ## 09/12/2026: Parity scaffolding removed; rig-only end-to-end tests
 
 - **Decision**: the stored `jarvis.zsh`, the behaviour catalogue, `docs/jarvis-parity.md` and `parity:rig` are gone. The harness lives on in `test/e2e/` as per-command case arrays (`connectCases`, `codeCases`, `hookCases`) identified by title. CI lints `test/`.

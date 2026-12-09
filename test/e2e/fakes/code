@@ -1,3 +1,4 @@
 #!/bin/sh
 . "$(dirname "$0")/rec"
 rec code "$@"
+exit "${FAKE_CODE_EXIT:-0}"

@@ -22,6 +22,10 @@ export interface Setup {
     localDirs?: string[];
     /** Programs to leave out of the case's fakes folder. */
     missing?: string[];
+    /** Opt-in fakes from the fakes folder, added to the usual ones. */
+    extraFakes?: string[];
+    /** Extra environment variables for the rig run, such as a fake's failure switch. */
+    env?: Record<string, string>;
 }
 
 export type CallExpect =
@@ -85,7 +89,7 @@ export const repoRoot = resolve(import.meta.dir, '../..');
 export const fakesSource = join(import.meta.dir, 'fakes');
 
 const SYSTEM_PATH = ['/usr/bin', '/bin'];
-const FAKES = ['mosh', 'ssh', 'tmux', 'code', 'rec'];
+const FAKES = ['mosh', 'ssh', 'tmux', 'code', 'git', 'rec'];
 const STATE_DIR = '.local/state/rig';
 
 interface Sandbox {
@@ -131,6 +135,9 @@ const makeSandbox = (setup: Setup): Sandbox => {
         if (setup.missing?.includes(name)) {
             continue;
         }
+        symlinkSync(join(fakesSource, name), join(sb.fakes, name));
+    }
+    for (const name of setup.extraFakes ?? []) {
         symlinkSync(join(fakesSource, name), join(sb.fakes, name));
     }
     for (const dir of setup.remoteDirs ?? []) {
@@ -207,7 +214,8 @@ export const runConnectCase = (c: RunCase): RunResult => {
     try {
         const { exitCode, output } = spawn(
             [process.execPath, join(repoRoot, 'index.ts'), ...c.args],
-            baseEnv(sb, sb.local),
+            // The case's env goes first so it can't replace PATH, HOME or the fakes' variables
+            { ...c.setup.env, ...baseEnv(sb, sb.local) },
             sb.local,
         );
         return {

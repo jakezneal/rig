@@ -72,6 +72,20 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check `$#` before `shift 2`; strip ANSI codes and match upper-case names; resolve remote paths on the host.
 - **How to check**: `bun test`.
 
+## 09/12/2026: Host-side PATH, git and quoting in remote scripts
+
+- **Symptom**: a test runs a real program; a "git missing" end-to-end case is refused; a remote command breaks on a csh/tcsh host; ssh prints "Connection to … closed.".
+- **Cause**: host scripts that prepend PATH entries put real `/usr/local/bin` programs ahead of the fakes. `/usr/bin/git` always exists on macOS. csh and tcsh expand `!` history references even inside single quotes (also under `csh -c`), so `!` in a `shQuote`d value breaks quoting and `!#` re-inserts the command line. `ssh -t` prints "Connection … closed." at INFO level.
+- **How to avoid it**: append, never prepend, PATH entries in remote scripts; test "git missing" through the script's own behaviour, not the harness; never let `!` reach a remote shell (`rig clone` rejects it in URLs); use `-o LogLevel=ERROR`, not `-q` (which hides real errors).
+- **How to check**: `bun test test/core/remote-script.test.ts test/e2e/clone.test.ts`; `/bin/tcsh -c "<joined ssh string>"` in a fake-PATH sandbox.
+
+## 09/12/2026: In-place edits from agents must use absolute paths
+
+- **Symptom**: a scratch-copy edit lands in the real worktree.
+- **Cause**: a chain like `rsync … && cd <scratch> && sed -i … relative/path` runs `sed -i` in the current folder when an earlier step fails.
+- **How to avoid it**: give `sed -i`/`perl -i` absolute paths, never rely on a preceding `cd`.
+- **How to check**: `git status` in the worktree before and after scratch work.
+
 ## Template
 
 ### DD/MM/YYYY: Pitfall title

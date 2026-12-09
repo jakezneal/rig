@@ -21,11 +21,11 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 09/12/2026: exit 0 (399 pass). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
-bun test test/e2e             # verified 09/12/2026: end-to-end, real rig against fakes (49 pass)
+bun test                      # verified 09/12/2026: exit 0 (523 pass). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test test/e2e             # verified 09/12/2026: end-to-end, real rig against fakes (72 pass)
 # single file or test:
 bun test path/to/file.test.ts                # unverified
-bun test -t "name of test"                   # unverified
+bun test -t "name of test"                   # verified 09/12/2026 (e.g. -t clone: 48 pass)
 ```
 
 ## Lint, format and type check

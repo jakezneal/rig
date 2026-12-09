@@ -13,6 +13,7 @@ export const main = defineCommand({
         connect: () => import('./commands/connect.ts').then((m) => m.default),
         code: () => import('./commands/code.ts').then((m) => m.default),
         claude: () => import('./commands/claude.ts').then((m) => m.default),
+        clone: () => import('./commands/clone.ts').then((m) => m.default),
         'self-update': () =>
             import('./commands/self-update.ts').then((m) => m.default),
         'shell-init': () =>

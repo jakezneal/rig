@@ -1,0 +1,17 @@
+#!/bin/sh
+. "$(dirname "$0")/rec"
+rec git "$@"
+if [ -n "$FAKE_GIT_FAIL" ]; then
+    echo "fatal: repository not found" >&2
+    exit 128
+fi
+if [ "$1" = clone ]; then
+    # The destination is the last argument
+    for dest in "$@"; do :; done
+    if [ -e "$dest" ] && [ -n "$(ls -A "$dest")" ]; then
+        echo "fatal: destination path '$dest' already exists and is not an empty directory." >&2
+        exit 128
+    fi
+    mkdir -p "$dest/.git"
+fi
+exit 0

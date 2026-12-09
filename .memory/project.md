@@ -15,7 +15,7 @@
 
 ## Architecture
 
-`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect`, `code`, `claude` and `shell-init` are all implemented. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script` (`ATTACH_SCRIPT`, `CLAUDE_SCRIPT`, `FOLDER_SCRIPT`), `connect`, `code`, `claude`, `shell-init`, `self-update`, `updater`, `macho`, plus `exec` (the only place that starts programs). See `decisions.md` for the target structure.
+`index.ts` (shebang, `bin.rig`) runs the citty root in `src/cli.ts`, whose subcommands (`connect`, `code`, `claude`, `clone`, `shell-init`, `self-update`) are lazily imported from `src/commands/`. As of 08/12/2026 `connect`, `code`, `claude` and `shell-init` are all implemented. `src/core/` holds pure modules `names`, `argv`, `layout`, `target`, `remote-script` (`ATTACH_SCRIPT`, `CLAUDE_SCRIPT`, `FOLDER_SCRIPT`, `CLONE_SCRIPT`), `connect`, `code`, `claude`, `clone`, `shell-init`, `self-update`, `updater`, `macho`, plus `exec` (the only place that starts programs) and `launch` (`openInCode`, shared by `rig code` and `rig clone`; starts programs through `exec`). See `decisions.md` for the target structure.
 
 ## Important paths
 
