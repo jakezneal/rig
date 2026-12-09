@@ -91,9 +91,29 @@ rig connect jarvis personal dotfiles --session two   # a second session in the s
 rig code jarvis personal dotfiles            # open ~/Code/personal/dotfiles on the host in VS Code (Remote-SSH)
 rig code jarvis personal dotfiles --profile Terraform   # the same, with a VS Code profile
 rig claude jarvis personal dotfiles          # a new Claude window in that tmux session, then attach
+rig host add box --hostname 100.64.0.7 --user me   # add a host to ~/.ssh/config.d/rig.conf
+rig host update box --port 2222              # change only the options given
+rig host delete box                          # remove the host's block
+rig host list                                # the hosts rig manages
 ```
 
 The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
+
+## Hosts
+
+`rig host` manages ssh hosts in its own file, `~/.ssh/config.d/rig.conf`, so ssh, mosh, VS Code and `rig connect` all see them. rig never edits `~/.ssh/config`. Add this line to it yourself, above its first `Host` or `Match` line:
+
+```
+Include config.d/rig.conf
+```
+
+Below a `Host` or `Match` line, ssh applies the include only to that block, so rig warns when the line is missing or in the wrong place. With the line at the top, rig's values win over later ones in `~/.ssh/config`, because ssh uses the first value it reads.
+
+- `add` and `update` take `--hostname`, `--user`, `--port` and `--identity-file` (`~/…` or an absolute path), and need at least one. `update` changes only the options given.
+- Lines you add by hand, such as comments or other ssh options, are kept. rig changes only its four options in the block it is editing, and keeps a `# comment` at the end of a line it changes.
+- If the file has a line rig can't edit safely, such as `Host "box"` or a line starting with `=`, `update`, `delete` and `list` stop and ask you to fix it by hand.
+- rig writes the file in one step with mode 0600, and creates `~/.ssh` and `~/.ssh/config.d` with mode 0700 if they're missing, because ssh rejects a config others can write.
+- `delete` removes the `Host` line, its options and any indented comments directly below them. Comments above the `Host` line are kept. It has no undo: add the host again to restore it.
 
 ## Shell integration
 

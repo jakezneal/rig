@@ -50,9 +50,9 @@ describe('help', () => {
         expect(stdout).toContain('<SHELL>');
     });
 
-    test("rig --help doesn't list host or account yet", () => {
+    test("rig --help lists host but doesn't list account yet", () => {
         const { stdout } = rig('--help');
-        expect(stdout).not.toMatch(/^\s+host\b/m);
+        expect(stdout).toMatch(/^\s+host\b/m);
         expect(stdout).not.toMatch(/^\s+account\b/m);
     });
 
@@ -331,6 +331,7 @@ describe('structure', () => {
             'claude',
             'code',
             'connect',
+            'host',
             'self-update',
             'shell-init',
         ]);

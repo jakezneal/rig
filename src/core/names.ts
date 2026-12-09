@@ -10,3 +10,11 @@ export const invalidNameMessage = (part: string): string =>
 
 /** A host name or `user@host`; it can't start with `-`, so it can't be read as an option. */
 export const isValidHost = (host: string): boolean => HOST.test(host);
+
+/** A `Host` alias rig manages in rig.conf: a valid name that ssh and rig connect both accept. */
+export const isValidHostAlias = (name: string): boolean =>
+    isValidName(name) && isValidHost(name);
+
+/** A `HostName` value: a host name or IP address, with no `user@`. */
+export const isValidHostName = (value: string): boolean =>
+    isValidHost(value) && !value.includes('@') && value.length <= 255;

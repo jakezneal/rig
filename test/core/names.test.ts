@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
     invalidNameMessage,
     isValidHost,
+    isValidHostAlias,
+    isValidHostName,
     isValidName,
 } from '../../src/core/names.ts';
 
@@ -61,4 +63,45 @@ describe('isValidHost', () => {
     ])('rejects %j', (h) => {
         expect(isValidHost(h)).toBe(false);
     });
+});
+
+describe('isValidHostAlias', () => {
+    test.each(['rig-demo', 'box_1', 'a.b', 'A1', '_x'])('accepts %s', (n) => {
+        expect(isValidHostAlias(n)).toBe(true);
+    });
+    test.each([
+        '',
+        '.x',
+        '-x',
+        '..',
+        'user@host',
+        'fe80::1',
+        'a b',
+        'a*',
+        'a?',
+        '!a',
+        'a,b',
+        '"a"',
+        'café',
+    ])('rejects %j', (n) => {
+        expect(isValidHostAlias(n)).toBe(false);
+    });
+});
+
+describe('isValidHostName', () => {
+    test.each([
+        '100.64.0.7',
+        'box.tail1234.ts.net',
+        'fe80::1',
+        'host_1',
+        'a'.repeat(255),
+    ])('accepts %s', (v) => {
+        expect(isValidHostName(v)).toBe(true);
+    });
+    test.each(['', 'user@host', '-x', '::1', 'a b', 'a%b', 'a'.repeat(256)])(
+        'rejects %j',
+        (v) => {
+            expect(isValidHostName(v)).toBe(false);
+        },
+    );
 });
