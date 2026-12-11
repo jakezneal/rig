@@ -29,9 +29,14 @@ export default defineCommand({
         },
     },
     async run({ rawArgs }) {
+        const { loadConfigOrReport } = await import('../core/config.ts');
+        const config = await loadConfigOrReport();
+        if (config === null) {
+            return;
+        }
         const { CONNECT_USAGE, planConnect } =
             await import('../core/connect.ts');
-        const plan = planConnect(rawArgs);
+        const plan = planConnect(rawArgs, config);
         if (!plan.ok) {
             process.stderr.write(`⚠️ ${plan.message}\n`);
             if (plan.usage) {

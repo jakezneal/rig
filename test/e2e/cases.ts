@@ -51,6 +51,22 @@ const personal: Setup = {
     accounts: ['personal'],
 };
 const usage: Expect = { exitCode: 1, outputMatches: ['usage'], calls: [] };
+/** A config that sends the sqdstudio client to the personal Claude account. */
+const SQD_CONFIG = '[clients.sqdstudio]\naccount = "personal"\n';
+/** Only the personal account exists, so the sqdstudio cases work only through the override. */
+const sqdstudio: Setup = {
+    remoteDirs: ['Code/sqdstudio/site'],
+    accounts: ['personal'],
+    config: SQD_CONFIG,
+};
+const BROKEN_CONFIG = '[clients.sqdstudio]\naccount = "a/b"\n';
+const brokenConfig: Expect = {
+    exitCode: 1,
+    outputIncludes: [
+        "⚠️ Invalid config <LOCAL_HOME>/.config/rig/config.toml: 'clients.sqdstudio.account': Invalid name 'a/b'",
+    ],
+    calls: [],
+};
 const invalid = (part: string): Expect => ({
     exitCode: 1,
     outputIncludes: [`Invalid name '${part}'`],
@@ -459,6 +475,61 @@ export const connectCases: RunCase[] = [
             calls: [{ program: 'mosh', args: [SERVER, 'jarvis'] }],
         },
     },
+    {
+        title: 'a config account override sets the Claude account, not the folder or session',
+        args: ['connect', 'jarvis', 'sqdstudio', 'site'],
+        setup: sqdstudio,
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '🔌 Connecting to jarvis [sqdstudio/site] (Claude account: personal) via Mosh...',
+            ],
+            calls: attach(
+                'sqdstudio/site',
+                '<REMOTE_HOME>/Code/sqdstudio/site',
+                'personal',
+            ),
+        },
+    },
+    {
+        title: 'a config account override with --session',
+        args: ['connect', 'jarvis', 'sqdstudio', 'site', '--session', 'two'],
+        setup: sqdstudio,
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '[sqdstudio/site as two] (Claude account: personal) via Mosh',
+            ],
+            calls: attach(
+                'sqdstudio/site-two',
+                '<REMOTE_HOME>/Code/sqdstudio/site',
+                'personal',
+            ),
+        },
+    },
+    {
+        title: 'a config for other clients leaves the banner unchanged',
+        args: ['connect', 'jarvis', 'personal', 'dotfiles'],
+        setup: { ...personal, config: SQD_CONFIG },
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '🔌 Connecting to jarvis [personal/dotfiles] via Mosh...',
+            ],
+            outputExcludes: ['Claude account'],
+            calls: attach(
+                'personal/dotfiles',
+                '<REMOTE_HOME>/Code/personal/dotfiles',
+                'personal',
+            ),
+        },
+    },
+    {
+        title: 'an invalid config: exit 1 before anything runs',
+        args: ['connect', 'jarvis', 'personal', 'dotfiles'],
+        setup: { ...personal, config: BROKEN_CONFIG },
+        expect: brokenConfig,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -540,6 +611,26 @@ export const codeCases: RunCase[] = [
                         '--remote',
                         'ssh-remote+jarvis',
                         '<REMOTE_HOME>/Code/google/site',
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        title: "an invalid config doesn't stop rig code",
+        args: ['code', 'jarvis', 'personal', 'dotfiles'],
+        setup: { ...personal, config: BROKEN_CONFIG },
+        expect: {
+            exitCode: 0,
+            outputExcludes: ['config'],
+            calls: [
+                { program: 'ssh', argsPrefix: [] },
+                {
+                    program: 'code',
+                    args: [
+                        '--remote',
+                        'ssh-remote+jarvis',
+                        '<REMOTE_HOME>/Code/personal/dotfiles',
                     ],
                 },
             ],
@@ -870,6 +961,64 @@ export const cloneCases: RunCase[] = [
         expect: noCalls(
             "⚠️ Can't work out a folder name from 'https://github.com/'; give one: rig clone <host> <client> <url> <name>",
         ),
+    },
+    {
+        title: '--claude uses the config account override',
+        args: ['clone', 'jarvis', 'sqdstudio', REPO, '--claude'],
+        setup: {
+            remoteDirs: ['Code/sqdstudio'],
+            accounts: ['personal'],
+            extraFakes: ['claude'],
+            config: SQD_CONFIG,
+        },
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                `📦 Cloning ${REPO} into jarvis [sqdstudio/dotfiles]...`,
+                '🚀 Launching Claude on jarvis [sqdstudio/dotfiles] (Claude account: personal) via Mosh...',
+            ],
+            calls: [
+                cloneSsh,
+                {
+                    program: 'git',
+                    args: [
+                        'clone',
+                        '--',
+                        REPO,
+                        '<REMOTE_HOME>/Code/sqdstudio/dotfiles',
+                    ],
+                },
+                moshCall,
+                {
+                    program: 'tmux',
+                    args: ['has-session', '-t', '=sqdstudio/dotfiles'],
+                },
+                {
+                    program: 'tmux',
+                    argsPrefix: [
+                        'new-window',
+                        '-t',
+                        '=sqdstudio/dotfiles:',
+                        '-n',
+                        'claude',
+                        '-c',
+                        '<REMOTE_HOME>/Code/sqdstudio/dotfiles',
+                        '-e',
+                        'CLAUDE_CONFIG_DIR=<REMOTE_HOME>/.claude/accounts/personal',
+                    ],
+                },
+                {
+                    program: 'tmux',
+                    args: ['attach-session', '-t', '=sqdstudio/dotfiles'],
+                },
+            ],
+        },
+    },
+    {
+        title: 'an invalid config: exit 1, nothing cloned',
+        args: ['clone', 'jarvis', 'personal', REPO],
+        setup: { ...clientOnly, config: BROKEN_CONFIG },
+        expect: brokenConfig,
     },
 ];
 

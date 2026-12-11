@@ -72,6 +72,20 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check `$#` before `shift 2`; strip ANSI codes and match upper-case names; resolve remote paths on the host.
 - **How to check**: `bun test`.
 
+## 11/12/2026: Bun.TOML.parse return shapes
+
+- **Symptom**: a TOML date is accepted as a table, or values come out typed `any`.
+- **Cause**: `Bun.TOML.parse` (Bun 1.4.5) returns a null-prototype root, nested and inline tables with `Object.prototype`, and Temporal objects for TOML dates and times. It is typed `object`, so `Object.entries` on it gives `any` values.
+- **How to avoid it**: narrow from `unknown`; treat a value as a table only if its prototype is `Object.prototype` or null (as `isTable` in `src/core/config.ts` does).
+- **How to check**: `bun test test/core/config.test.ts`.
+
+## 11/12/2026: Resetting process.exitCode in tests
+
+- **Symptom**: `bun test` exits 1 although every test passes.
+- **Cause**: in Bun, `process.exitCode = undefined` doesn't clear an exit code set earlier.
+- **How to avoid it**: a test that sets `process.exitCode` restores it with `saved ?? 0`.
+- **How to check**: `bun test test/core/config.test.ts; echo $?`.
+
 ## 09/12/2026: Host-side PATH, git and quoting in remote scripts
 
 - **Symptom**: a test runs a real program; a "git missing" end-to-end case is refused; a remote command breaks on a csh/tcsh host; ssh prints "Connection to … closed.".

@@ -24,6 +24,8 @@ export interface Setup {
     missing?: string[];
     /** Opt-in fakes from the fakes folder, added to the usual ones. */
     extraFakes?: string[];
+    /** Text for rig's config file at local/.config/rig/config.toml. */
+    config?: string;
     /** Extra environment variables for the rig run, such as a fake's failure switch. */
     env?: Record<string, string>;
 }
@@ -150,6 +152,11 @@ const makeSandbox = (setup: Setup): Sandbox => {
         mkdirSync(join(sb.remote, '.claude/accounts', name), {
             recursive: true,
         });
+    }
+    if (setup.config !== undefined) {
+        const file = join(sb.local, '.config/rig/config.toml');
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, setup.config);
     }
     for (const [name, value] of Object.entries(setup.state ?? {})) {
         const file = join(sb.remote, STATE_DIR, name);

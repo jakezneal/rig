@@ -64,16 +64,13 @@ const sandbox = () => {
     return { local, remote, fakes, log, claude };
 };
 
-const run = (sb: ReturnType<typeof sandbox>, env: Record<string, string>) => {
+const run = (
+    sb: ReturnType<typeof sandbox>,
+    env: Record<string, string>,
+    args: string[] = ['jarvis', 'personal', 'dotfiles'],
+) => {
     const proc = Bun.spawnSync({
-        cmd: [
-            process.execPath,
-            index,
-            'claude',
-            'jarvis',
-            'personal',
-            'dotfiles',
-        ],
+        cmd: [process.execPath, index, 'claude', ...args],
         cwd: sb.local,
         env: {
             HOME: sb.local,
@@ -182,6 +179,95 @@ describe('rig claude (sandboxed)', () => {
     });
 });
 
+const writeConfig = (dir: string, text: string): void => {
+    mkdirSync(join(dir, 'rig'), { recursive: true });
+    writeFileSync(join(dir, 'rig/config.toml'), text);
+};
+
+describe('rig claude with a config (sandboxed)', () => {
+    const sqdCalls = (sb: ReturnType<typeof sandbox>) => {
+        const dir = `${sb.remote}/Code/sqdstudio/site`;
+        const env = [
+            '-e',
+            `CLAUDE_CONFIG_DIR=${sb.remote}/.claude/accounts/personal`,
+            '-e',
+            'RIG_SESSION=sqdstudio/site',
+        ];
+        return [
+            [
+                'mosh',
+                MOSH_SERVER_OPTION,
+                'jarvis',
+                '--',
+                'sh',
+                '-c',
+                CLAUDE_SCRIPT,
+                'jarvis',
+                'Code/sqdstudio/site',
+                'personal',
+                'sqdstudio/site',
+                'sqdstudio:site',
+            ],
+            ['tmux', 'has-session', '-t', '=sqdstudio/site'],
+            [
+                'tmux',
+                'new-session',
+                '-d',
+                '-s',
+                'sqdstudio/site',
+                '-c',
+                dir,
+                ...env,
+            ],
+            [
+                'tmux',
+                'new-window',
+                '-t',
+                '=sqdstudio/site:',
+                '-n',
+                'claude',
+                '-c',
+                dir,
+                ...env,
+                sb.claude,
+            ],
+            ['tmux', 'attach-session', '-t', '=sqdstudio/site'],
+        ];
+    };
+
+    test('an account override opens the client folder with the overriding account', () => {
+        const sb = sandbox();
+        mkdirSync(join(sb.remote, 'Code/sqdstudio/site'), { recursive: true });
+        writeConfig(
+            join(sb.local, '.config'),
+            '[clients.sqdstudio]\naccount = "personal"\n',
+        );
+        const r = run(sb, {}, ['jarvis', 'sqdstudio', 'site']);
+        expect(r.stderr).toBe('');
+        expect(r.exitCode).toBe(0);
+        expect(r.stdout).toBe(
+            '🚀 Launching Claude on jarvis [sqdstudio/site] (Claude account: personal) via Mosh...\n',
+        );
+        expect(r.calls).toEqual(sqdCalls(sb));
+    });
+
+    test('an absolute XDG_CONFIG_HOME is read instead of ~/.config', () => {
+        const sb = sandbox();
+        mkdirSync(join(sb.remote, 'Code/sqdstudio/site'), { recursive: true });
+        const xdg = join(sb.local, 'xdg');
+        writeConfig(xdg, '[clients.sqdstudio]\naccount = "personal"\n');
+        writeConfig(join(sb.local, '.config'), 'not valid toml =');
+        const r = run(sb, { XDG_CONFIG_HOME: xdg }, [
+            'jarvis',
+            'sqdstudio',
+            'site',
+        ]);
+        expect(r.stderr).toBe('');
+        expect(r.exitCode).toBe(0);
+        expect(r.calls).toEqual(sqdCalls(sb));
+    });
+});
+
 describe('rig claude (e2e harness)', () => {
     const base = {
         kind: 'run' as const,
@@ -228,6 +314,24 @@ describe('rig claude (e2e harness)', () => {
                 exitCode: 1,
                 outputIncludes: [
                     '⚠️ mosh is not installed (brew install mosh)',
+                ],
+                calls: [],
+            },
+        });
+    });
+
+    test('an invalid config: exit 1, no calls', () => {
+        check({
+            ...base,
+            title: 'invalid config',
+            setup: {
+                ...personal,
+                config: '[clients.personal]\nacount = "x"\n',
+            },
+            expect: {
+                exitCode: 1,
+                outputIncludes: [
+                    "⚠️ Invalid config <LOCAL_HOME>/.config/rig/config.toml: unknown key 'clients.personal.acount'",
                 ],
                 calls: [],
             },

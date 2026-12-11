@@ -1,4 +1,5 @@
 import { parseArgv } from './argv.ts';
+import { EMPTY_CONFIG, type Config } from './config.ts';
 import { projectDir } from './layout.ts';
 import { invalidNameMessage, isValidHost, isValidName } from './names.ts';
 import { resolveTarget, type Target } from './target.ts';
@@ -62,7 +63,10 @@ export const isValidRepoUrl = (url: string): boolean =>
     url !== '' && !/[\s'\\!]/.test(url) && ![...url].some(isControl);
 
 /** Checks the arguments and works out the clone and what to open. Pure: starts nothing. */
-export const planClone = (rawArgs: readonly string[]): ClonePlan => {
+export const planClone = (
+    rawArgs: readonly string[],
+    config: Config = EMPTY_CONFIG,
+): ClonePlan => {
     const parsed = parseArgv(rawArgs, ['profile'], ['code', 'claude']);
     if ('error' in parsed) {
         return { ok: false, message: parsed.error, usage: true };
@@ -126,7 +130,7 @@ export const planClone = (rawArgs: readonly string[]): ClonePlan => {
     if (profile !== undefined && !code) {
         return { ok: false, message: '--profile needs --code', usage: false };
     }
-    const target = resolveTarget({ client, repo });
+    const target = resolveTarget({ client, repo }, config);
     if ('error' in target) {
         return { ok: false, message: target.error, usage: false };
     }

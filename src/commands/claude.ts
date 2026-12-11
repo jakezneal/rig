@@ -23,8 +23,13 @@ export default defineCommand({
         },
     },
     async run({ rawArgs }) {
+        const { loadConfigOrReport } = await import('../core/config.ts');
+        const config = await loadConfigOrReport();
+        if (config === null) {
+            return;
+        }
         const { CLAUDE_USAGE, planClaude } = await import('../core/claude.ts');
-        const plan = planClaude(rawArgs);
+        const plan = planClaude(rawArgs, config);
         if (!plan.ok) {
             process.stderr.write(`⚠️ ${plan.message}\n`);
             if (plan.usage) {

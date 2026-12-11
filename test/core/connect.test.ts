@@ -4,6 +4,7 @@ import {
     ATTACH_SCRIPT,
     MOSH_SERVER_OPTION,
 } from '../../src/core/remote-script.ts';
+import { sqdstudio } from './fixtures.ts';
 
 describe('planConnect', () => {
     test('bare host', () => {
@@ -71,5 +72,42 @@ describe('planConnect', () => {
         expect(CONNECT_USAGE).toBe(
             'Usage: rig connect <host> [client] [repo[/subfolder...]] [--session <name>]',
         );
+    });
+});
+
+describe('planConnect with an account override', () => {
+    test('the account argument and the banner use the override', () => {
+        expect(
+            planConnect(
+                ['jarvis', 'sqdstudio', 'site', '--session', 'two'],
+                sqdstudio(),
+            ),
+        ).toEqual({
+            ok: true,
+            banner: '🔌 Connecting to jarvis [sqdstudio/site as two] (Claude account: personal) via Mosh...',
+            args: [
+                MOSH_SERVER_OPTION,
+                'jarvis',
+                '--',
+                'sh',
+                '-c',
+                ATTACH_SCRIPT,
+                'jarvis',
+                'Code/sqdstudio/site',
+                'personal',
+                'sqdstudio/site-two',
+                'sqdstudio:site-two',
+            ],
+        });
+    });
+    test('a client with no override and a bare host keep the plain banner', () => {
+        expect(planConnect(['jarvis', 'personal'], sqdstudio())).toMatchObject({
+            ok: true,
+            banner: '🔌 Connecting to jarvis [personal] via Mosh...',
+        });
+        expect(planConnect(['jarvis'], sqdstudio())).toMatchObject({
+            ok: true,
+            banner: '🔌 Connecting to jarvis via Mosh...',
+        });
     });
 });
