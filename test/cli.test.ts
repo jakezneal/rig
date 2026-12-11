@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'bun:test';
@@ -50,11 +50,41 @@ describe('help', () => {
         expect(stdout).toContain('<SHELL>');
     });
 
-    test("rig --help lists host but doesn't list account yet", () => {
+    test('rig --help lists host and account', () => {
         const { stdout } = rig('--help');
         expect(stdout).toMatch(/^\s+host\b/m);
-        expect(stdout).not.toMatch(/^\s+account\b/m);
+        expect(stdout).toMatch(/^\s+account\b/m);
+        expect(stdout).toContain(
+            'Manage the Claude accounts in ~/.claude/accounts on a host or this machine',
+        );
     });
+
+    test('rig account --help lists list, add, login and delete', () => {
+        const { exitCode, stdout } = rig('account', '--help');
+        expect(exitCode).toBe(0);
+        for (const name of ['list', 'add', 'login', 'delete']) {
+            expect(stdout).toMatch(new RegExp(`^\\s+${name}\\b`, 'm'));
+        }
+    });
+
+    for (const name of ['list', 'add', 'login', 'delete']) {
+        test(`rig account ${name} --help describes the optional host`, () => {
+            const { exitCode, stdout } = rig('account', name, '--help');
+            expect(exitCode).toBe(0);
+            expect(stdout).toContain('[HOST]');
+            expect(stdout).toContain('leave out for this machine');
+            if (name === 'list') {
+                expect(stdout).not.toContain('[NAME]');
+            } else {
+                expect(stdout).toContain('[HOST] [NAME]');
+            }
+            if (name === 'delete') {
+                expect(stdout).toContain('--yes');
+            } else {
+                expect(stdout).not.toContain('--yes');
+            }
+        });
+    }
 
     test('connect --help shows <host> [client] [repo] and --session', () => {
         const { exitCode, stdout } = rig('connect', '--help');
@@ -183,6 +213,86 @@ describe('code and claude argument errors (empty PATH)', () => {
             expect(source).not.toContain('not implemented yet');
         });
     }
+});
+
+describe('account argument errors (empty PATH)', () => {
+    const bad: [string[], string][] = [
+        [
+            ['account', 'delete', 'jarvis', 'google'],
+            "⚠️ rig account delete needs --yes when stdin isn't a terminal\n",
+        ],
+        [
+            ['account', 'delete', 'google'],
+            "⚠️ rig account delete needs --yes when stdin isn't a terminal\n",
+        ],
+        [['account', 'list', 'jarvis'], '⚠️ ssh is not installed\n'],
+        [['account', 'add', 'jarvis', 'google'], '⚠️ ssh is not installed\n'],
+        [['account', 'login', 'jarvis', 'google'], '⚠️ ssh is not installed\n'],
+        [
+            ['account', 'delete', 'jarvis', 'google', '--yes'],
+            '⚠️ ssh is not installed\n',
+        ],
+        [
+            ['account', 'add', 'jarvis', 'a/b'],
+            "⚠️ Invalid name 'a/b' (use letters, numbers, ., - and _, not starting with -)\n",
+        ],
+        [
+            ['account', 'delete', '..', '--yes'],
+            "⚠️ Invalid name '..' (use letters, numbers, ., - and _, not starting with -)\n",
+        ],
+        [['account', 'list', 'bad$h'], "⚠️ Invalid host 'bad$h'\n"],
+        [
+            ['account', 'add'],
+            '⚠️ Expected 1 or 2 arguments: [host] <name>\nUsage: rig account add [host] <name>\n',
+        ],
+        [
+            ['account', 'list', 'jarvis', 'google'],
+            '⚠️ Expected 0 or 1 arguments: [host]\nUsage: rig account list [host]\n',
+        ],
+        [
+            ['account', 'login', 'jarvis', 'google', '--yes'],
+            "⚠️ Unknown option '--yes'\nUsage: rig account login [host] <name>\n",
+        ],
+    ];
+    for (const [args, stderr] of bad) {
+        test(`rig ${args.join(' ')} exits 1 with its message`, () => {
+            const r = rigNoPath(...args);
+            expect(r.exitCode).toBe(1);
+            expect(r.stdout).toBe('');
+            expect(r.stderr).toBe(stderr);
+        });
+    }
+
+    test('rig account with no subcommand exits 1', () => {
+        expect(rigNoPath('account').exitCode).toBe(1);
+    });
+
+    test('every file in src/commands/account/ imports only citty at the top', async () => {
+        const dir = resolve(root, 'src/commands/account');
+        const files = readdirSync(dir).sort();
+        expect(files).toEqual([
+            'add.ts',
+            'delete.ts',
+            'index.ts',
+            'list.ts',
+            'login.ts',
+        ]);
+        for (const file of files) {
+            const source = await Bun.file(join(dir, file)).text();
+            const statics = source.match(/^import .*$/gm) ?? [];
+            expect(statics).toEqual(["import { defineCommand } from 'citty';"]);
+            if (file !== 'index.ts') {
+                expect(source).toContain(
+                    "await import('../../core/account.ts')",
+                );
+                expect(source).toMatch(
+                    new RegExp(
+                        `runAccount\\(\\s*'${file.replace('.ts', '')}',\\s*rawArgs,`,
+                    ),
+                );
+            }
+        }
+    });
 });
 
 describe('clone argument errors (empty PATH)', () => {
@@ -425,6 +535,7 @@ describe('structure', () => {
         const { main } = await import('../src/cli.ts');
         const entries = Object.entries(main.subCommands ?? {});
         expect(entries.map(([name]) => name).sort()).toEqual([
+            'account',
             'claude',
             'clone',
             'code',

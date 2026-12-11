@@ -1,5 +1,6 @@
 import {
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -14,6 +15,8 @@ import { dirname, join, resolve } from 'node:path';
 export interface Setup {
     /** Folders to create under the remote home. */
     remoteDirs?: string[];
+    /** Empty files to create under the remote home, with their folders. */
+    remoteFiles?: string[];
     /** Claude accounts to create as remote/.claude/accounts/<name>. */
     accounts?: string[];
     /** State files, keyed by file name, under remote/.local/state/rig/. Values may use placeholders. */
@@ -42,6 +45,8 @@ export interface Expect {
     outputMatches?: string[];
     /** The exact ordered list of recorded calls. Left out means "not checked". */
     calls?: CallExpect[];
+    /** Paths (placeholders allowed) that must exist, or must not, after the run. A link counts as existing. */
+    paths?: { exists?: string[]; missing?: string[] };
 }
 
 /** A rig command run in a sandbox: connect, code or claude. */
@@ -85,6 +90,8 @@ export interface RunResult {
     homes: { local: string; remote: string };
     /** Hook cases only: the state file's contents, or null if it doesn't exist. */
     state?: string | null;
+    /** Whether each path in the case's expect.paths existed after the run, keyed as written in the case. */
+    paths?: Record<string, boolean>;
 }
 
 export const repoRoot = resolve(import.meta.dir, '../..');
@@ -145,6 +152,10 @@ const makeSandbox = (setup: Setup): Sandbox => {
     for (const dir of setup.remoteDirs ?? []) {
         mkdirSync(join(sb.remote, dir), { recursive: true });
     }
+    for (const file of setup.remoteFiles ?? []) {
+        mkdirSync(dirname(join(sb.remote, file)), { recursive: true });
+        writeFileSync(join(sb.remote, file), '');
+    }
     for (const dir of setup.localDirs ?? []) {
         mkdirSync(join(sb.local, dir), { recursive: true });
     }
@@ -170,6 +181,26 @@ const homes = (sb: Sandbox): RunResult['homes'] => ({
     local: sb.local,
     remote: sb.remote,
 });
+
+const isPresent = (path: string): boolean => {
+    try {
+        lstatSync(path);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const checkPaths = (
+    paths: Expect['paths'],
+    h: RunResult['homes'],
+): Record<string, boolean> =>
+    Object.fromEntries(
+        [...(paths?.exists ?? []), ...(paths?.missing ?? [])].map((p) => [
+            p,
+            isPresent(fill(p, h)),
+        ]),
+    );
 
 const parseCalls = (log: string): Call[] =>
     log
@@ -230,6 +261,7 @@ export const runConnectCase = (c: RunCase): RunResult => {
             output,
             calls: parseCalls(readFileSync(sb.log, 'utf8')),
             homes: homes(sb),
+            paths: checkPaths(c.expect.paths, homes(sb)),
         };
     } finally {
         rmSync(sb.root, { recursive: true, force: true });
@@ -382,6 +414,16 @@ export const evaluate = (c: AnyCase, result: RunResult): string[] => {
                 }
             }
         });
+    }
+    for (const path of expect.paths?.exists ?? []) {
+        if (result.paths?.[path] !== true) {
+            failures.push(`path should exist: ${fill(path, h)}`);
+        }
+    }
+    for (const path of expect.paths?.missing ?? []) {
+        if (result.paths?.[path] !== false) {
+            failures.push(`path should be missing: ${fill(path, h)}`);
+        }
     }
     if (failures.length > 0) {
         failures.push(
