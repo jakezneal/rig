@@ -135,12 +135,12 @@ Below a `Host` or `Match` line, ssh applies the include only to that block, so r
 
 ## Shell integration
 
-`rig shell-init zsh` prints a block of zsh that remembers your folder inside rig sessions, so `rig connect` starts the next session where you left off. It does nothing outside a rig session, never runs rig, and starts no program once the state folder exists. Completion will arrive through the same output later.
+`rig shell-init zsh` prints a block of zsh that remembers your folder inside rig sessions, so `rig connect` starts the next session where you left off. It does nothing outside a rig session, never runs rig, and starts no program once the state folder exists. It also completes in zsh: commands, flags, and the hosts in `~/.ssh/config.d/rig.conf` (not the rest of `~/.ssh/config`) wherever rig takes a host. Completion needs `compinit` somewhere in your `.zshrc`, before or after this block; rig never runs it. Pressing TAB runs no program and makes no network call.
 
 Add this to your `.zshrc`, directly after the starship block (so after `.exports`, which puts `~/.local/bin` on `PATH`). Add it on every machine, including the host, where the hook actually runs. A machine without rig skips it and simply has no folder memory.
 
 ```zsh
-# rig shell integration: folder memory inside rig sessions (and, later, completion).
+# rig shell integration: folder memory inside rig sessions, and completion.
 # Cached like starship above; regenerates when the rig binary changes. Skipped
 # entirely if rig is not installed, so a machine without rig has no folder memory.
 if command -v rig >/dev/null 2>&1; then

@@ -1,5 +1,9 @@
+import type { CommandDef } from 'citty';
 import { parseArgv } from './argv.ts';
+import { describeCommands, zshCompletion } from './completion.ts';
 import { SESSION_VAR, STATE_FOLDER } from './remote-script.ts';
+
+export const SUPPORTED_SHELLS = ['zsh'] as const;
 
 export const SHELL_INIT_USAGE = 'Usage: rig shell-init zsh';
 
@@ -35,11 +39,13 @@ export const ZSH_FOLDER_HOOK = [
     'fi',
 ].join('\n');
 
-// Run 8 adds the completion section to this list.
-export const ZSH_INIT = [ZSH_HEADER, ZSH_FOLDER_HOOK].join('\n');
+export const zshInit = (completion: string): string =>
+    [ZSH_HEADER, ZSH_FOLDER_HOOK, completion].join('\n');
 
-export type ShellInitPlan =
-    { ok: true; script: string } | { ok: false; message: string };
+export const buildZshInit = async (root: CommandDef): Promise<string> =>
+    zshInit(zshCompletion(await describeCommands(root), SUPPORTED_SHELLS));
+
+export type ShellInitPlan = { ok: true } | { ok: false; message: string };
 
 export const planShellInit = (rawArgs: readonly string[]): ShellInitPlan => {
     const parsed = parseArgv(rawArgs, []);
@@ -50,11 +56,11 @@ export const planShellInit = (rawArgs: readonly string[]): ShellInitPlan => {
         return { ok: false, message: 'Expected 1 argument: <shell>' };
     }
     const shell = parsed.positionals[0] as string;
-    if (shell !== 'zsh') {
+    if (!(SUPPORTED_SHELLS as readonly string[]).includes(shell)) {
         return {
             ok: false,
             message: `Unsupported shell '${shell}' (rig supports zsh)`,
         };
     }
-    return { ok: true, script: ZSH_INIT };
+    return { ok: true };
 };

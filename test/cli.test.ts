@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'bun:test';
-import { ZSH_INIT } from '../src/core/shell-init.ts';
+import { main } from '../src/cli.ts';
+import { buildZshInit } from '../src/core/shell-init.ts';
 
 const root = resolve(import.meta.dir, '..');
 const index = resolve(root, 'index.ts');
@@ -269,14 +270,14 @@ describe('clone argument errors (empty PATH)', () => {
 });
 
 describe('shell-init', () => {
-    test('prints exactly the script and one newline, with no stderr', () => {
+    test('prints exactly the script and one newline, with no stderr', async () => {
         const r = rig('shell-init', 'zsh');
         expect(r.exitCode).toBe(0);
         expect(r.stderr).toBe('');
-        expect(r.stdout).toBe(`${ZSH_INIT}\n`);
+        expect(r.stdout).toBe(`${await buildZshInit(main)}\n`);
     });
 
-    test('the output is identical under different environments', () => {
+    test('the output is identical under different environments', async () => {
         const run = (env: Record<string, string>, cwd: string) =>
             Bun.spawnSync({
                 cmd: [process.execPath, index, 'shell-init', 'zsh'],
@@ -298,7 +299,7 @@ describe('shell-init', () => {
             },
             '/',
         );
-        expect(a).toBe(`${ZSH_INIT}\n`);
+        expect(a).toBe(`${await buildZshInit(main)}\n`);
         expect(b).toBe(a);
     });
 
@@ -422,7 +423,6 @@ describe('self-update', () => {
 
 describe('structure', () => {
     test('every entry in main.subCommands is a function, so commands load only when used', async () => {
-        const { main } = await import('../src/cli.ts');
         const entries = Object.entries(main.subCommands ?? {});
         expect(entries.map(([name]) => name).sort()).toEqual([
             'claude',
