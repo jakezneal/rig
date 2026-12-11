@@ -72,6 +72,13 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: check `$#` before `shift 2`; strip ANSI codes and match upper-case names; resolve remote paths on the host.
 - **How to check**: `bun test`.
 
+## 11/12/2026: zsh _arguments offers options at empty free-text positions
+
+- **Symptom**: `rig connect alpha <TAB>` offers `--session` instead of nothing.
+- **Cause**: in zsh 5.9, a positional whose action is message-only (`' '`) or fails makes `_arguments` fall back to offering option names. `_describe` items also need `\\` and `\:` escaped.
+- **How to avoid it**: use an action that returns 0 with no matches (`_rig_none`). A custom action gets the formatted description as `-X <text>` only when a `descriptions` (or global) `format` zstyle applies; show it with `zparseopts -D -E X:=desc` and `_message -r "${desc[2]}"`.
+- **How to check**: `bun test test/completion-zsh.test.ts`.
+
 ## 11/12/2026: Bun prompt(), testing prompts, and rm on links
 
 - **Symptom**: a prompt test hangs or sees EOF; oxlint flags `prompt()`; a mutation removing a "link first" delete branch isn't caught.

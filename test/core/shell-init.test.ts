@@ -11,19 +11,23 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
+import { main } from '../../src/cli.ts';
 import {
     ATTACH_SCRIPT,
     SESSION_VAR,
     STATE_FOLDER,
 } from '../../src/core/remote-script.ts';
 import {
+    buildZshInit,
     planShellInit,
     SHELL_INIT_USAGE,
     ZSH_FOLDER_HOOK,
     ZSH_HEADER,
-    ZSH_INIT,
+    zshInit,
 } from '../../src/core/shell-init.ts';
 import { resolveTarget } from '../../src/core/target.ts';
+
+const ZSH_INIT = await buildZshInit(main);
 
 const roots: string[] = [];
 afterEach(() => {
@@ -85,10 +89,20 @@ const read = (path: string) =>
     existsSync(path) ? readFileSync(path, 'utf8') : null;
 const hooks = `print -r -- "\${(j:,:)chpwd_functions}|\${(j:,:)preexec_functions}|\${(j:,:)zshexit_functions}|\${+functions[_rig_save_dir]}"`;
 
-describe('ZSH_INIT', () => {
-    test('is the header followed by the folder hook', () => {
-        expect(ZSH_INIT).toBe([ZSH_HEADER, ZSH_FOLDER_HOOK].join('\n'));
+describe('zshInit', () => {
+    test('is the header, the folder hook, then the completion', () => {
+        expect(zshInit('# completion')).toBe(
+            [ZSH_HEADER, ZSH_FOLDER_HOOK, '# completion'].join('\n'),
+        );
         expect(ZSH_HEADER.split('\n')).toHaveLength(2);
+        expect(ZSH_INIT.startsWith(`${ZSH_HEADER}\n${ZSH_FOLDER_HOOK}\n`)).toBe(
+            true,
+        );
+    });
+    test('the built output has the completion after the folder hook', () => {
+        const hook = ZSH_INIT.indexOf(ZSH_FOLDER_HOOK);
+        expect(hook).toBeGreaterThan(-1);
+        expect(ZSH_INIT.indexOf('compdef _rig rig')).toBeGreaterThan(hook);
     });
     test('escapes the slash replacement exactly', () => {
         expect(ZSH_INIT).toContain(`\${RIG_SESSION//\\//:}`);
@@ -106,7 +120,7 @@ describe('ZSH_INIT', () => {
 
 describe('planShellInit', () => {
     test('zsh gives the script', () => {
-        expect(planShellInit(['zsh'])).toEqual({ ok: true, script: ZSH_INIT });
+        expect(planShellInit(['zsh'])).toEqual({ ok: true });
     });
     test('usage text', () => {
         expect(SHELL_INIT_USAGE).toBe('Usage: rig shell-init zsh');

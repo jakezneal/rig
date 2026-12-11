@@ -2,6 +2,14 @@
 
 Durable project decisions and why they were made. Newest first.
 
+## 11/12/2026: zsh completion via rig shell-init zsh
+
+- **Decision**: `rig shell-init zsh` appends a completion block after the folder hook, generated from the citty command tree (`describeCommands` and `zshCompletion` in `src/core/completion.ts`), so new commands and groups complete with no change. Value completion goes only through `ValueKind`/`VALUE_KINDS` plus one zsh helper per kind. Hosts come only from `~/.ssh/config.d/rig.conf`, read with a zsh `read` loop. Pressing TAB runs no program. Positions with nothing to offer use `_rig_none` (returns 0). If `compdef` is missing when sourced, a one-shot precmd hook retries; rig never runs compinit. Interactive shells only.
+- **Context**: `.shield/runs/2026-12-11-zsh-completion/plan.md`; user chose Q1 defer client/repo completion (leave an extension point), Q2 rig.conf hosts only, Q3 generate from citty.
+- **Alternatives considered**: live ssh lookups of clients/repos on TAB; a cached lookup; local history; zsh's `_ssh_hosts`; a hand-written table with a drift test; a hidden `rig complete` subcommand; a separate fpath completion file; calling compinit.
+- **Consequences**: `rig shell-init zsh` imports every command module (only when the cache refreshes). New positionals complete nothing until a `VALUE_KINDS` entry is added.
+- **Revisit when**: adding client/repo completion (add `ValueKind.client`/`repo` and a `_rig_clients`/`_rig_repos` helper) or value kinds for `rig account`.
+
 ## 11/12/2026: rig account
 
 - **Decision**: `rig account list [host]`, `add|login [host] <name>`, `delete [host] <name> [--yes]`. The host is optional and first; the number of positionals decides local or remote. Four constant one-line scripts (`ACCOUNT_*_SCRIPT` in `src/core/remote-script.ts`) run over one `ssh -T` (login: `-t`/`-T` plus `LogLevel=ERROR`) or locally with `/bin/sh` and `$0` = `this machine`; values are `shQuote`d positionals. Names pass `isValidName`, must not start with `.` (list hides dot folders), and pass the script's own guard `""|.*|-*|*/*`; a name starting with `-` is refused by `parseArgv` as an unknown option. config.toml's `account` field still accepts a leading dot (user's call). New folders are mode 700. `delete` needs the typed name (case-sensitive) or `--yes`; with no TTY it needs `--yes`. Links are unlinked, never followed. `login` runs `claude auth login` with `CLAUDE_CONFIG_DIR`. `list` prints bare names after the marker line `rig/accounts` (a `/`, so no folder can match it), skipping dot entries. The login banner is printed by `ACCOUNT_LOGIN_SCRIPT` after its checks, so failures never show it. No `config.toml` read. Real deps come from `processAccountDeps()` (Bun `prompt()`).
@@ -60,11 +68,11 @@ Durable project decisions and why they were made. Newest first.
 
 ## 08/12/2026: Shell integration via `rig shell-init zsh`
 
-- **Decision**: `rig shell-init zsh` prints a constant block (`ZSH_INIT` = header + folder hook; completion is added in Run 8) built from `SESSION_VAR` and `STATE_FOLDER`. Dotfiles cache it at `${XDG_CACHE_HOME:-~/.cache}/rig-init.zsh` behind a `command -v rig` guard, regenerated when `${commands[rig]}` is newer (the README snippet is the source of truth). The hook is active only in interactive shells with `RIG_SESSION`, never runs rig, is silent, and starts no program once the state folder exists.
+- **Decision**: `rig shell-init zsh` prints a constant block (header + folder hook; completion was added 11/12/2026, see that entry) built from `SESSION_VAR` and `STATE_FOLDER`. Dotfiles cache it at `${XDG_CACHE_HOME:-~/.cache}/rig-init.zsh` behind a `command -v rig` guard, regenerated when `${commands[rig]}` is newer (the README snippet is the source of truth). The hook is active only in interactive shells with `RIG_SESSION`, never runs rig, is silent, and starts no program once the state folder exists.
 - **Context**: Run 3 (`.shield/runs/2026-12-08-rig-shell-init/plan.md`); assumptions A13–A18 accepted.
 - **Alternatives considered**: `eval "$(rig shell-init zsh)"` every start (~25–30 ms); a per-command `rig save-dir` call; a hand-written dotfiles hook.
 - **Consequences**: machines without rig have no folder memory; known cosmetic snippet edge cases (parallel stale-cache starts, noclobber with a stale .tmp) were accepted by the user.
-- **Revisit when**: adding completion (needs `compinit` before `compdef`).
+- **Revisit when**: changing the cache snippet (completion: see 11/12/2026).
 
 ## 08/12/2026: rig connect's remote half
 
