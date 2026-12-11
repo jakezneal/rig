@@ -100,9 +100,22 @@ rig host delete box                          # remove the host's block
 rig host list                                # the hosts rig manages
 ```
 
-The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
+The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`, or at the account your [config](#config) sets for the client. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
 
 `rig clone` needs `git` on the host and the host's own access to the repo: a key or credential helper on the host, or agent forwarding set in your ssh config. rig gives git a terminal, so passphrase and host-key prompts work. `~/Code/<client>` must already exist. If the folder is already a git repo, rig skips the clone and still opens it.
+
+## Config
+
+rig works without a config file. To change a default, create `~/.config/rig/config.toml` (or `$XDG_CONFIG_HOME/rig/config.toml` when `XDG_CONFIG_HOME` is an absolute path). For now it can set the Claude account a client uses, which is otherwise the client's name:
+
+```toml
+[clients.sqdstudio]
+account = "personal"
+```
+
+With this, `rig claude jarvis sqdstudio site` still opens `~/Code/sqdstudio/site` in the tmux session `sqdstudio/site`, but uses the account at `~/.claude/accounts/personal`. The same applies to `rig connect` and `rig clone --claude`, and their banners show `(Claude account: personal)`. `rig code` doesn't use an account, so it ignores the file.
+
+Names follow the same rules as client names. If the file can't be read or has an error, such as an unknown key or an account that isn't a string, `rig connect`, `rig claude` and `rig clone` print the problem with the file's path and stop without running anything.
 
 ## Hosts
 

@@ -1,7 +1,9 @@
+import { EMPTY_CONFIG, type Config } from './config.ts';
 import { accountName, projectDir } from './layout.ts';
 import { invalidNameMessage, isValidName } from './names.ts';
 
 export interface Target {
+    client: string;
     /** For messages: `client[/repo][ as session]`. */
     label: string;
     /** `client[/repo][-session]` */
@@ -15,11 +17,14 @@ export interface Target {
     account: string;
 }
 
-export const resolveTarget = (input: {
-    client: string;
-    repo?: string;
-    session?: string;
-}): Target | { error: string } => {
+export const resolveTarget = (
+    input: {
+        client: string;
+        repo?: string;
+        session?: string;
+    },
+    config: Config = EMPTY_CONFIG,
+): Target | { error: string } => {
     const { client, session } = input;
     if (session === '') {
         return { error: '--session needs a session name' };
@@ -42,11 +47,18 @@ export const resolveTarget = (input: {
     const key = session === undefined ? base : `${base}-${session}`;
     const tmuxSession = key.replaceAll('.', '_');
     return {
+        client,
         label: session === undefined ? base : `${base} as ${session}`,
         key,
         tmuxSession,
         stateName: tmuxSession.replaceAll('/', ':'),
         dir: projectDir(client, repo),
-        account: accountName(client),
+        account: accountName(client, config),
     };
 };
+
+/** For banners: names the Claude account when the config overrides it. */
+export const accountNote = (target: Target): string =>
+    target.account === target.client
+        ? ''
+        : ` (Claude account: ${target.account})`;

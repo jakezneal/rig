@@ -43,8 +43,13 @@ export default defineCommand({
         },
     },
     async run({ rawArgs }) {
+        const { loadConfigOrReport } = await import('../core/config.ts');
+        const config = await loadConfigOrReport();
+        if (config === null) {
+            return;
+        }
         const { CLONE_USAGE, planClone } = await import('../core/clone.ts');
-        const plan = planClone(rawArgs);
+        const plan = planClone(rawArgs, config);
         if (!plan.ok) {
             process.stderr.write(`⚠️ ${plan.message}\n`);
             if (plan.usage) {
@@ -120,7 +125,7 @@ export default defineCommand({
         }
         if (mosh !== null) {
             const { claudeBanner } = await import('../core/claude.ts');
-            process.stdout.write(`${claudeBanner(host, target.label)}\n`);
+            process.stdout.write(`${claudeBanner(host, target)}\n`);
             process.exitCode = await runInherit([
                 mosh,
                 ...moshArgs(host, target, CLAUDE_SCRIPT),

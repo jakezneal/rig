@@ -21,8 +21,8 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 09/12/2026: exit 0 (805 pass, rig clone + rig host merged). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
-bun test test/e2e             # verified 09/12/2026: end-to-end, real rig against fakes (72 pass)
+bun test                      # verified 11/12/2026: exit 0 (854 pass, config overrides). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test test/e2e             # verified 11/12/2026: end-to-end, real rig against fakes (82 pass)
 # single file or test:
 bun test path/to/file.test.ts                # unverified
 bun test -t "name of test"                   # verified 09/12/2026 (e.g. -t clone: 48 pass)

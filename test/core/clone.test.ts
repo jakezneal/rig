@@ -5,6 +5,7 @@ import {
     planClone,
     repoNameFromUrl,
 } from '../../src/core/clone.ts';
+import { sqdstudio } from './fixtures.ts';
 
 const URL = 'git@github.com:me/dotfiles.git';
 
@@ -220,5 +221,26 @@ describe('planClone', () => {
         expect(CLONE_USAGE).toBe(
             'Usage: rig clone <host> <client> <url> [name] [--code] [--claude] [--profile <name>]',
         );
+    });
+});
+
+describe('planClone with an account override', () => {
+    test('the target uses the override; folders and the banner keep the client', () => {
+        const p = planClone(
+            ['jarvis', 'sqdstudio', URL, '--claude'],
+            sqdstudio(),
+        );
+        expect(p).toMatchObject({
+            ok: true,
+            clientDir: 'Code/sqdstudio',
+            claude: true,
+            banner: `📦 Cloning ${URL} into jarvis [sqdstudio/dotfiles]...`,
+            target: {
+                client: 'sqdstudio',
+                dir: 'Code/sqdstudio/dotfiles',
+                tmuxSession: 'sqdstudio/dotfiles',
+                account: 'personal',
+            },
+        });
     });
 });

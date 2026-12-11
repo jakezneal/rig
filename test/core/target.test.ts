@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { resolveTarget } from '../../src/core/target.ts';
+import { accountNote, resolveTarget } from '../../src/core/target.ts';
+import { sqdstudio } from './fixtures.ts';
 
 describe('resolveTarget', () => {
     test('client only', () => {
         expect(resolveTarget({ client: 'personal' })).toEqual({
+            client: 'personal',
             label: 'personal',
             key: 'personal',
             tmuxSession: 'personal',
@@ -15,6 +17,7 @@ describe('resolveTarget', () => {
     test('repo', () => {
         expect(resolveTarget({ client: 'personal', repo: 'dotfiles' })).toEqual(
             {
+                client: 'personal',
                 label: 'personal/dotfiles',
                 key: 'personal/dotfiles',
                 tmuxSession: 'personal/dotfiles',
@@ -97,5 +100,51 @@ describe('resolveTarget', () => {
         ).toEqual({
             error: expect.stringContaining("'s$'"),
         });
+    });
+});
+
+describe('resolveTarget with a config', () => {
+    test('an account override changes only the account', () => {
+        const input = { client: 'sqdstudio', repo: 'site.v2', session: 'x' };
+        const t = resolveTarget(input, sqdstudio());
+        expect(t).toEqual({
+            ...resolveTarget(input),
+            account: 'personal',
+        });
+        expect(t).toMatchObject({
+            client: 'sqdstudio',
+            dir: 'Code/sqdstudio/site.v2',
+            key: 'sqdstudio/site.v2-x',
+            tmuxSession: 'sqdstudio/site_v2-x',
+            stateName: 'sqdstudio:site_v2-x',
+        });
+    });
+    test('other clients keep their own account', () => {
+        expect(resolveTarget({ client: 'google' }, sqdstudio())).toMatchObject({
+            client: 'google',
+            account: 'google',
+        });
+    });
+    test('a client named like an object member gets its own name', () => {
+        expect(
+            resolveTarget({ client: 'constructor' }, sqdstudio()),
+        ).toMatchObject({ account: 'constructor' });
+    });
+});
+
+describe('accountNote', () => {
+    test('empty when the account is the client', () => {
+        const t = resolveTarget({ client: 'personal' });
+        if ('error' in t) {
+            throw new Error(t.error);
+        }
+        expect(accountNote(t)).toBe('');
+    });
+    test('names an overridden account', () => {
+        const t = resolveTarget({ client: 'sqdstudio' }, sqdstudio());
+        if ('error' in t) {
+            throw new Error(t.error);
+        }
+        expect(accountNote(t)).toBe(' (Claude account: personal)');
     });
 });

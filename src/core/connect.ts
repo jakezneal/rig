@@ -1,7 +1,8 @@
 import { parseArgv } from './argv.ts';
+import { EMPTY_CONFIG, type Config } from './config.ts';
 import { isValidHost } from './names.ts';
 import { moshArgs } from './remote-script.ts';
-import { resolveTarget } from './target.ts';
+import { accountNote, resolveTarget } from './target.ts';
 
 export const CONNECT_USAGE =
     'Usage: rig connect <host> [client] [repo[/subfolder...]] [--session <name>]';
@@ -11,7 +12,10 @@ export type ConnectPlan =
     | { ok: true; banner: string; args: string[] };
 
 /** Checks the arguments and works out the mosh call. Pure: starts nothing. */
-export const planConnect = (rawArgs: readonly string[]): ConnectPlan => {
+export const planConnect = (
+    rawArgs: readonly string[],
+    config: Config = EMPTY_CONFIG,
+): ConnectPlan => {
     const parsed = parseArgv(rawArgs, ['session']);
     if ('error' in parsed) {
         return { ok: false, message: parsed.error, usage: true };
@@ -42,13 +46,13 @@ export const planConnect = (rawArgs: readonly string[]): ConnectPlan => {
             args: moshArgs(host),
         };
     }
-    const target = resolveTarget({ client, repo, session });
+    const target = resolveTarget({ client, repo, session }, config);
     if ('error' in target) {
         return { ok: false, message: target.error, usage: false };
     }
     return {
         ok: true,
-        banner: `🔌 Connecting to ${host} [${target.label}] via Mosh...`,
+        banner: `🔌 Connecting to ${host} [${target.label}]${accountNote(target)} via Mosh...`,
         args: moshArgs(host, target),
     };
 };

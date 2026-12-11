@@ -8,6 +8,8 @@ import {
     CLAUDE_SCRIPT,
     MOSH_SERVER_OPTION,
 } from '../../src/core/remote-script.ts';
+import { resolveTarget } from '../../src/core/target.ts';
+import { sqdstudio } from './fixtures.ts';
 
 describe('planClaude', () => {
     test('client and repo', () => {
@@ -84,8 +86,42 @@ describe('planClaude', () => {
 
 describe('claudeBanner', () => {
     test('the text rig claude prints', () => {
-        expect(claudeBanner('jarvis', 'personal/dotfiles')).toBe(
+        const t = resolveTarget({ client: 'personal', repo: 'dotfiles' });
+        if ('error' in t) {
+            throw new Error(t.error);
+        }
+        expect(claudeBanner('jarvis', t)).toBe(
             '🚀 Launching Claude on jarvis [personal/dotfiles] via Mosh...',
         );
+    });
+});
+
+describe('planClaude with an account override', () => {
+    test('the account argument and the banner use the override', () => {
+        expect(
+            planClaude(['jarvis', 'sqdstudio', 'site'], sqdstudio()),
+        ).toEqual({
+            ok: true,
+            banner: '🚀 Launching Claude on jarvis [sqdstudio/site] (Claude account: personal) via Mosh...',
+            args: [
+                MOSH_SERVER_OPTION,
+                'jarvis',
+                '--',
+                'sh',
+                '-c',
+                CLAUDE_SCRIPT,
+                'jarvis',
+                'Code/sqdstudio/site',
+                'personal',
+                'sqdstudio/site',
+                'sqdstudio:site',
+            ],
+        });
+    });
+    test('a client with no override keeps the plain banner', () => {
+        expect(planClaude(['jarvis', 'personal'], sqdstudio())).toMatchObject({
+            ok: true,
+            banner: '🚀 Launching Claude on jarvis [personal] via Mosh...',
+        });
     });
 });
