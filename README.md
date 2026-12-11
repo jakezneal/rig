@@ -98,9 +98,14 @@ rig host add box --hostname 100.64.0.7 --user me   # add a host to ~/.ssh/config
 rig host update box --port 2222              # change only the options given
 rig host delete box                          # remove the host's block
 rig host list                                # the hosts rig manages
+rig account list jarvis                      # the Claude accounts on the host
+rig account add jarvis google                # add ~/.claude/accounts/google on the host
+rig account login jarvis google              # log that account in to Claude
+rig account delete jarvis google             # delete it, after you type its name
+rig account list                             # the same commands without a host act on this machine
 ```
 
-The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`, or at the account your [config](#config) sets for the client. For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
+The host needs `tmux` and a Claude account folder at `~/.claude/accounts/<client>`, or at the account your [config](#config) sets for the client. Create one with [`rig account add`](#accounts). For `rig claude` it also needs `claude` on `PATH`, in `/usr/local/bin`, `/opt/homebrew/bin` or `~/.local/bin`. For `rig code`, your machine needs the VS Code `code` CLI and `ssh`; rig asks the host for the folder's real path with one `ssh` call.
 
 `rig clone` needs `git` on the host and the host's own access to the repo: a key or credential helper on the host, or agent forwarding set in your ssh config. rig gives git a terminal, so passphrase and host-key prompts work. `~/Code/<client>` must already exist. If the folder is already a git repo, rig skips the clone and still opens it.
 
@@ -132,6 +137,26 @@ Below a `Host` or `Match` line, ssh applies the include only to that block, so r
 - If the file has a line rig can't edit safely, such as `Host "box"` or a line starting with `=`, `update`, `delete` and `list` stop and ask you to fix it by hand.
 - rig writes the file in one step with mode 0600, and creates `~/.ssh` and `~/.ssh/config.d` with mode 0700 if they're missing, because ssh rejects a config others can write.
 - `delete` removes the `Host` line, its options and any indented comments directly below them. Comments above the `Host` line are kept. It has no undo: add the host again to restore it.
+
+## Accounts
+
+`rig account` manages Claude accounts, the folders in `~/.claude/accounts/<name>` that `rig connect`, `rig claude` and `rig clone --claude` pass to Claude as `CLAUDE_CONFIG_DIR`. You manage a dev machine's accounts from your own machine, without connecting to it first:
+
+```bash
+rig account list [host]
+rig account add [host] <name>
+rig account login [host] <name>
+rig account delete [host] <name> [--yes]
+```
+
+- With a host, each command runs a short `sh` script on the host through one `ssh` call. Leave out the host to act on this machine; then rig runs the same script with `/bin/sh` and doesn't need `ssh`. Every message names the machine, such as "on jarvis" or "on this machine".
+- `list` prints one name per line, sorted: each folder, or link to a folder, in `~/.claude/accounts`.
+- `add` creates the account folder with mode 700, and `~/.claude` and `~/.claude/accounts` with mode 700 if they're missing. Existing folders keep their modes. It stops if anything is already at that path.
+- `login` runs `claude auth login` for the account, with your terminal, so you can finish the login in a browser. On a host it uses `ssh`, and looks for `claude` on the host's `PATH`, then in `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin`.
+- `delete` removes the account folder and everything in it, including its login and settings, and has no undo. A link is removed without touching what it points to. It first asks you to type the account's name, and stops if the answer is anything else. `--yes` skips the question, and is needed when stdin isn't a terminal. rig doesn't check whether a running session still uses the account.
+- Names follow the same rules as client names, and can't start with `.`. `rig account` never reads `config.toml`.
+
+Inside `rig connect <host> <client>` and `rig claude` sessions, tmux already sets `CLAUDE_CONFIG_DIR`, so a plain `claude` uses the right account, and `rig account login` handles a new account's first login. If you start Claude only that way, you no longer need a `cl` helper or an `alias claude="cl"` in your dotfiles to pick an account. Keep one where `CLAUDE_CONFIG_DIR` isn't set, such as VS Code's terminal after `rig code`, a bare `rig connect <host>` or a plain `ssh` session: there `claude` uses the default `~/.claude`.
 
 ## Shell integration
 

@@ -21,8 +21,8 @@ bun run bench                # verified 08/12/2026: times the symlink install an
 
 ```sh
 # full suite:
-bun test                      # verified 11/12/2026: exit 0 (881 pass, zsh completion). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
-bun test test/e2e             # verified 11/12/2026: end-to-end, real rig against fakes (82 pass)
+bun test                      # verified 11/12/2026: exit 0 (1168 pass, rig account + zsh completion). Needs /bin/zsh and /bin/sh (and uses /bin/dash if present)
+bun test test/e2e             # verified 11/12/2026: end-to-end, real rig against fakes (99 pass)
 bun test test/completion-zsh.test.ts  # verified 11/12/2026: real TAB completion through zsh/zpty (needs /bin/zsh with zpty)
 # single file or test:
 bun test path/to/file.test.ts                # unverified

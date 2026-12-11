@@ -79,6 +79,14 @@ Traps future agents and people should avoid. Newest first.
 - **How to avoid it**: use an action that returns 0 with no matches (`_rig_none`). A custom action gets the formatted description as `-X <text>` only when a `descriptions` (or global) `format` zstyle applies; show it with `zparseopts -D -E X:=desc` and `_message -r "${desc[2]}"`.
 - **How to check**: `bun test test/completion-zsh.test.ts`.
 
+## 11/12/2026: Bun prompt(), testing prompts, and rm on links
+
+- **Symptom**: a prompt test hangs or sees EOF; oxlint flags `prompt()`; a mutation removing a "link first" delete branch isn't caught.
+- **Cause**: Bun's `prompt(msg)` writes `msg` plus one space to stdout, returns null at end of input (also for a last line without newline) and strips `\r`; oxlint's `no-alert` flags it. `rm -rf <link>` (no trailing slash) removes only the link, so a link-to-folder case can't tell the branches apart.
+- **How to avoid it**: drive prompts with `/usr/bin/expect` (`send "\003"` for Ctrl-C; `[wait]` reports a signal death as `CHILDKILLED`), or `(sleep 1; printf 'answer\n'; sleep 2) | script -q /dev/null <cmd>`. Use a line-scoped `oxlint-disable-next-line no-alert -- <why>`. Test delete with a broken link. For `perl -i` mutations pass literals via the environment (`$name` interpolates even in `\Q…\E`) and `cmp` against the original.
+- **Also**: Bun's transpiler rewrites non-ASCII characters inside `String.raw` templates as `\u{…}` text, so source matching with `String.raw` silently fails; assert match counts. The full `bun test` leaves the real `~/.claude/accounts` unchanged (checked 11/12/2026); entry mtimes inside it move from live Claude sessions, so compare the folder's own `stat`.
+- **How to check**: `bun test test/core/account.test.ts test/core/remote-script.test.ts`.
+
 ## 11/12/2026: Bun.TOML.parse return shapes
 
 - **Symptom**: a TOML date is accepted as a table, or values come out typed `any`.

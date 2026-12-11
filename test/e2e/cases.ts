@@ -1,3 +1,10 @@
+import {
+    ACCOUNT_ADD_SCRIPT,
+    ACCOUNT_DELETE_SCRIPT,
+    ACCOUNT_LIST_SCRIPT,
+    ACCOUNT_LOGIN_SCRIPT,
+    shQuote,
+} from '../../src/core/remote-script.ts';
 import type {
     CallExpect,
     Expect,
@@ -1019,6 +1026,270 @@ export const cloneCases: RunCase[] = [
         args: ['clone', 'jarvis', 'personal', REPO],
         setup: { ...clientOnly, config: BROKEN_CONFIG },
         expect: brokenConfig,
+    },
+];
+
+// ---------------------------------------------------------------------------
+// rig account
+// ---------------------------------------------------------------------------
+
+/** The ssh call for an account script on jarvis, compared exactly. */
+const accountSsh = (
+    script: string,
+    values: string[],
+    ...options: string[]
+): CallExpect => ({
+    program: 'ssh',
+    args: [
+        ...options,
+        'jarvis',
+        ['sh', '-c', ...[script, 'jarvis', ...values].map(shQuote)].join(' '),
+    ],
+});
+const ACCOUNTS = '<REMOTE_HOME>/.claude/accounts';
+const LOCAL_ACCOUNTS = '<LOCAL_HOME>/.claude/accounts';
+
+export const accountCases: RunCase[] = [
+    {
+        title: 'list on a host: one ssh call, the accounts sorted, one per line',
+        args: ['account', 'list', 'jarvis'],
+        setup: {
+            accounts: ['personal', 'google'],
+            remoteDirs: [
+                '.claude/accounts/.hidden',
+                '.claude/accounts/bad name',
+                '.claude/accounts/rig-accounts:',
+            ],
+            remoteFiles: ['.claude/accounts/notes.txt'],
+        },
+        expect: {
+            exitCode: 0,
+            outputMatches: ['^google\\npersonal\\n$'],
+            calls: [accountSsh(ACCOUNT_LIST_SCRIPT, [], '-T')],
+        },
+    },
+    {
+        title: 'list on a host with no accounts says how to add one',
+        args: ['account', 'list', 'jarvis'],
+        setup: {},
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                'No Claude accounts on jarvis. Add one with: rig account add jarvis <name>',
+            ],
+            calls: [accountSsh(ACCOUNT_LIST_SCRIPT, [], '-T')],
+        },
+    },
+    {
+        title: 'list on a host ignores a broken config.toml',
+        args: ['account', 'list', 'jarvis'],
+        setup: { accounts: ['personal'], config: BROKEN_CONFIG },
+        expect: {
+            exitCode: 0,
+            outputIncludes: ['personal'],
+            outputExcludes: ['config'],
+            calls: [accountSsh(ACCOUNT_LIST_SCRIPT, [], '-T')],
+        },
+    },
+    {
+        title: 'add on a host creates the account folder',
+        args: ['account', 'add', 'jarvis', 'google'],
+        setup: { accounts: ['personal'] },
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                'Added Claude account google on jarvis. Log in with: rig account login jarvis google',
+            ],
+            calls: [accountSsh(ACCOUNT_ADD_SCRIPT, ['google'], '-T')],
+            paths: { exists: [`${ACCOUNTS}/google`, `${ACCOUNTS}/personal`] },
+        },
+    },
+    {
+        title: 'add on a host refuses an existing account',
+        args: ['account', 'add', 'jarvis', 'personal'],
+        setup: { accounts: ['personal'] },
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                '⚠️ Claude account personal already exists on jarvis',
+            ],
+            outputExcludes: ['Added'],
+            calls: [accountSsh(ACCOUNT_ADD_SCRIPT, ['personal'], '-T')],
+        },
+    },
+    {
+        title: 'delete --yes on a host removes the account and keeps the others',
+        args: ['account', 'delete', 'jarvis', 'google', '--yes'],
+        setup: { accounts: ['personal', 'google'] },
+        expect: {
+            exitCode: 0,
+            outputIncludes: ['Deleted Claude account google on jarvis'],
+            calls: [accountSsh(ACCOUNT_DELETE_SCRIPT, ['google'], '-T')],
+            paths: {
+                exists: [`${ACCOUNTS}/personal`],
+                missing: [`${ACCOUNTS}/google`],
+            },
+        },
+    },
+    {
+        title: 'delete on a host with no account fails with its path',
+        args: ['account', 'delete', 'jarvis', 'google', '--yes'],
+        setup: { accounts: ['personal'] },
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                `⚠️ Claude account ${ACCOUNTS}/google not found on jarvis`,
+            ],
+            outputExcludes: ['Deleted'],
+            calls: [accountSsh(ACCOUNT_DELETE_SCRIPT, ['google'], '-T')],
+            paths: { exists: [`${ACCOUNTS}/personal`] },
+        },
+    },
+    {
+        title: "delete without --yes is refused when stdin isn't a terminal",
+        args: ['account', 'delete', 'jarvis', 'google'],
+        setup: { accounts: ['google'] },
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                "⚠️ rig account delete needs --yes when stdin isn't a terminal",
+            ],
+            calls: [],
+            paths: { exists: [`${ACCOUNTS}/google`] },
+        },
+    },
+    {
+        title: 'login on a host runs claude auth login with the account',
+        args: ['account', 'login', 'jarvis', 'google'],
+        setup: {
+            accounts: ['google'],
+            extraFakes: ['claude'],
+            env: { FAKE_CLAUDE_RECORD_ENV: '1' },
+        },
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                '🔑 Logging in to Claude account google on jarvis...',
+            ],
+            calls: [
+                accountSsh(
+                    ACCOUNT_LOGIN_SCRIPT,
+                    ['google'],
+                    '-T',
+                    '-o',
+                    'LogLevel=ERROR',
+                ),
+                {
+                    program: 'claude',
+                    args: [
+                        `CLAUDE_CONFIG_DIR=${ACCOUNTS}/google`,
+                        'auth',
+                        'login',
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        title: 'login on a host with no account starts no claude',
+        args: ['account', 'login', 'jarvis', 'google'],
+        setup: { extraFakes: ['claude'] },
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                `⚠️ Claude account ${ACCOUNTS}/google not found on jarvis`,
+            ],
+            outputExcludes: ['Logging in'],
+            calls: [
+                accountSsh(
+                    ACCOUNT_LOGIN_SCRIPT,
+                    ['google'],
+                    '-T',
+                    '-o',
+                    'LogLevel=ERROR',
+                ),
+            ],
+        },
+    },
+    {
+        title: 'list on this machine uses no ssh',
+        args: ['account', 'list'],
+        setup: {
+            localDirs: ['.claude/accounts/work', '.claude/accounts/home'],
+            accounts: ['remote-only'],
+        },
+        expect: {
+            exitCode: 0,
+            outputMatches: ['^home\\nwork\\n$'],
+            calls: [],
+        },
+    },
+    {
+        title: 'list on this machine with no accounts says how to add one',
+        args: ['account', 'list'],
+        setup: {},
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                'No Claude accounts on this machine. Add one with: rig account add <name>',
+            ],
+            calls: [],
+        },
+    },
+    {
+        title: 'add on this machine creates the folder there, not on the host',
+        args: ['account', 'add', 'google'],
+        setup: {},
+        expect: {
+            exitCode: 0,
+            outputIncludes: [
+                'Added Claude account google on this machine. Log in with: rig account login google',
+            ],
+            calls: [],
+            paths: {
+                exists: [`${LOCAL_ACCOUNTS}/google`],
+                missing: [`${ACCOUNTS}/google`],
+            },
+        },
+    },
+    {
+        title: 'delete --yes on this machine removes the folder there only',
+        args: ['account', 'delete', 'google', '--yes'],
+        setup: {
+            localDirs: ['.claude/accounts/google/sub'],
+            accounts: ['google'],
+        },
+        expect: {
+            exitCode: 0,
+            outputIncludes: ['Deleted Claude account google on this machine'],
+            calls: [],
+            paths: {
+                missing: [`${LOCAL_ACCOUNTS}/google`],
+                exists: [`${ACCOUNTS}/google`, LOCAL_ACCOUNTS],
+            },
+        },
+    },
+    {
+        title: 'an invalid name is refused before anything starts',
+        args: ['account', 'delete', 'jarvis', '..', '--yes'],
+        setup: { accounts: ['google'] },
+        expect: {
+            ...invalid('..'),
+            paths: { exists: [`${ACCOUNTS}/google`] },
+        },
+    },
+    {
+        title: 'a name starting with . is refused before anything starts',
+        args: ['account', 'add', 'jarvis', '.hidden'],
+        setup: { accounts: ['google'] },
+        expect: {
+            exitCode: 1,
+            outputIncludes: [
+                "⚠️ Invalid account name '.hidden' (can't start with .)",
+            ],
+            calls: [],
+            paths: { missing: [`${ACCOUNTS}/.hidden`] },
+        },
     },
 ];
 

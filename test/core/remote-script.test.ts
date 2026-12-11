@@ -1,24 +1,35 @@
 import {
     chmodSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
+    statSync,
+    symlinkSync,
     writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+    ACCOUNT_ADD_SCRIPT,
+    ACCOUNT_DELETE_SCRIPT,
+    ACCOUNT_LIST_SCRIPT,
+    ACCOUNT_LOGIN_SCRIPT,
     ATTACH_SCRIPT,
     CLAUDE_SCRIPT,
     CLONE_SCRIPT,
     FOLDER_SCRIPT,
+    localAccountArgs,
     MOSH_SERVER_OPTION,
     moshArgs,
     SESSION_VAR,
     shQuote,
+    sshAccountArgs,
     sshCloneArgs,
     sshFolderArgs,
     STATE_FOLDER,
@@ -739,4 +750,542 @@ describe('sshCloneArgs', () => {
             remote,
         ]);
     });
+});
+
+const ACCOUNT_SCRIPTS = {
+    ACCOUNT_LIST_SCRIPT,
+    ACCOUNT_ADD_SCRIPT,
+    ACCOUNT_DELETE_SCRIPT,
+    ACCOUNT_LOGIN_SCRIPT,
+};
+
+describe('account scripts', () => {
+    for (const [name, script] of Object.entries(ACCOUNT_SCRIPTS)) {
+        test(`${name} is one line with no single quote, double backslash or !`, () => {
+            expect(script).not.toContain("'");
+            expect(script).not.toContain('\\\\');
+            expect(script).not.toContain('!');
+            expect(script).not.toContain('\n');
+        });
+    }
+
+    test('sshAccountArgs: -T for list, add and delete; -t or -T and LogLevel=ERROR for login', () => {
+        expect(sshAccountArgs('h', ACCOUNT_LIST_SCRIPT, [])).toEqual([
+            '-T',
+            'h',
+            `sh -c ${shQuote(ACCOUNT_LIST_SCRIPT)} 'h'`,
+        ]);
+        expect(
+            sshAccountArgs('u@h', ACCOUNT_DELETE_SCRIPT, ['google']),
+        ).toEqual([
+            '-T',
+            'u@h',
+            `sh -c ${shQuote(ACCOUNT_DELETE_SCRIPT)} 'u@h' 'google'`,
+        ]);
+        const login = `sh -c ${shQuote(ACCOUNT_LOGIN_SCRIPT)} 'h' 'google'`;
+        expect(
+            sshAccountArgs('h', ACCOUNT_LOGIN_SCRIPT, ['google'], true),
+        ).toEqual(['-t', '-o', 'LogLevel=ERROR', 'h', login]);
+        expect(
+            sshAccountArgs('h', ACCOUNT_LOGIN_SCRIPT, ['google'], false),
+        ).toEqual(['-T', '-o', 'LogLevel=ERROR', 'h', login]);
+    });
+
+    test('localAccountArgs runs the script with /bin/sh and "this machine" as $0', () => {
+        expect(localAccountArgs(ACCOUNT_ADD_SCRIPT, ['google'])).toEqual([
+            '/bin/sh',
+            '-c',
+            ACCOUNT_ADD_SCRIPT,
+            'this machine',
+            'google',
+        ]);
+        expect(localAccountArgs(ACCOUNT_LIST_SCRIPT, [])).toEqual([
+            '/bin/sh',
+            '-c',
+            ACCOUNT_LIST_SCRIPT,
+            'this machine',
+        ]);
+    });
+
+    /** A realpath'd sandbox: a home, a bin folder for fakes and a claude call log. */
+    const accountSandbox = () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), 'rig-account-')));
+        roots.push(root);
+        const home = join(root, 'home');
+        const bin = join(root, 'bin');
+        mkdirSync(home);
+        mkdirSync(bin);
+        const accounts = join(home, '.claude/accounts');
+        return { root, home, bin, accounts, log: join(root, 'claude.log') };
+    };
+    type AccountSandbox = ReturnType<typeof accountSandbox>;
+
+    /** A fake claude that records its path, CLAUDE_CONFIG_DIR and its arguments. */
+    const fakeClaude = (dir: string, log: string) => {
+        mkdirSync(dir, { recursive: true });
+        const file = join(dir, 'claude');
+        writeFileSync(
+            file,
+            `#!/bin/sh\n{ printf '%s\\n' "$0" "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"; for a in "$@"; do printf '%s\\n' "$a"; done; } > "${log}"\nexit "\${FAKE_CLAUDE_EXIT:-0}"\n`,
+        );
+        chmodSync(file, 0o755);
+    };
+
+    const runAccount = (
+        cmd: string[],
+        sb: AccountSandbox,
+        env: Record<string, string> = {},
+    ) => {
+        const proc = Bun.spawnSync({
+            cmd,
+            cwd: sb.root,
+            env: { HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, ...env },
+            stdin: 'ignore',
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        return {
+            exitCode: proc.exitCode,
+            stdout: proc.stdout.toString(),
+            stderr: proc.stderr.toString(),
+            claude: existsSync(sb.log)
+                ? readFileSync(sb.log, 'utf8').trimEnd().split('\n')
+                : null,
+        };
+    };
+
+    /** Every path under the sandbox root with its type and mode, to prove nothing changed. */
+    const snapshot = (sb: AccountSandbox): string[] =>
+        readdirSync(sb.root, { recursive: true })
+            .map(String)
+            .sort()
+            .map((p) => {
+                const st = lstatSync(join(sb.root, p));
+                return `${p} ${st.mode.toString(8)}`;
+            });
+
+    const mode = (path: string): number => statSync(path).mode & 0o777;
+
+    const behaves = (
+        name: string,
+        command: (script: string, place: string, values: string[]) => string[],
+    ) => {
+        describe(name, () => {
+            test('list: no accounts folder prints only the marker', () => {
+                const sb = accountSandbox();
+                const r = runAccount(
+                    command(ACCOUNT_LIST_SCRIPT, 'myhost', []),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: 'rig/accounts\n',
+                    stderr: '',
+                });
+            });
+            test('list: an empty accounts folder prints only the marker', () => {
+                const sb = accountSandbox();
+                mkdirSync(sb.accounts, { recursive: true });
+                const r = runAccount(
+                    command(ACCOUNT_LIST_SCRIPT, 'myhost', []),
+                    sb,
+                );
+                expect(r.exitCode).toBe(0);
+                expect(r.stdout).toBe('rig/accounts\n');
+            });
+            test('list: folders and links to folders, after the marker; files, dot folders and broken links left out', () => {
+                const sb = accountSandbox();
+                mkdirSync(join(sb.accounts, 'alpha'), { recursive: true });
+                mkdirSync(join(sb.accounts, 'zeta'));
+                mkdirSync(join(sb.accounts, '.hidden'));
+                writeFileSync(join(sb.accounts, 'notes.txt'), 'x');
+                mkdirSync(join(sb.root, 'elsewhere'));
+                symlinkSync(
+                    join(sb.root, 'elsewhere'),
+                    join(sb.accounts, 'linked'),
+                );
+                symlinkSync(join(sb.root, 'gone'), join(sb.accounts, 'broken'));
+                const r = runAccount(
+                    command(ACCOUNT_LIST_SCRIPT, 'myhost', []),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: 'rig/accounts\nalpha\nlinked\nzeta\n',
+                    stderr: '',
+                });
+            });
+            test('list: a folder named like the old marker is listed, since no folder name can contain the marker', () => {
+                const sb = accountSandbox();
+                for (const name of ['alpha', 'rig-accounts:', 'zeta']) {
+                    mkdirSync(join(sb.accounts, name), { recursive: true });
+                }
+                const r = runAccount(
+                    command(ACCOUNT_LIST_SCRIPT, 'myhost', []),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: 'rig/accounts\nalpha\nrig-accounts:\nzeta\n',
+                    stderr: '',
+                });
+            });
+            test('list: an empty HOME fails', () => {
+                const sb = accountSandbox();
+                const r = runAccount(
+                    command(ACCOUNT_LIST_SCRIPT, 'myhost', []),
+                    sb,
+                    { HOME: '' },
+                );
+                expect(r.exitCode).toBe(1);
+                expect(r.stdout).toBe('');
+                expect(r.stderr).toBe('⚠️ HOME is not set on myhost\n');
+            });
+
+            test('add: creates the account and its missing parents with mode 700', () => {
+                const sb = accountSandbox();
+                const r = runAccount(
+                    command(ACCOUNT_ADD_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: '',
+                    stderr: '',
+                });
+                expect(mode(join(sb.accounts, 'google'))).toBe(0o700);
+                expect(mode(sb.accounts)).toBe(0o700);
+                expect(mode(join(sb.home, '.claude'))).toBe(0o700);
+                expect(readdirSync(join(sb.accounts, 'google'))).toEqual([]);
+            });
+            test('add: leaves an existing accounts folder as it is', () => {
+                const sb = accountSandbox();
+                mkdirSync(sb.accounts, { recursive: true });
+                chmodSync(sb.accounts, 0o755);
+                mkdirSync(join(sb.accounts, 'personal'));
+                const r = runAccount(
+                    command(ACCOUNT_ADD_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r.exitCode).toBe(0);
+                expect(mode(sb.accounts)).toBe(0o755);
+                expect(mode(join(sb.accounts, 'google'))).toBe(0o700);
+                expect(readdirSync(sb.accounts).sort()).toEqual([
+                    'google',
+                    'personal',
+                ]);
+            });
+            for (const [what, make] of [
+                [
+                    'a folder',
+                    (sb: AccountSandbox) =>
+                        mkdirSync(join(sb.accounts, 'google'), {
+                            recursive: true,
+                        }),
+                ],
+                [
+                    'a file',
+                    (sb: AccountSandbox) => {
+                        mkdirSync(sb.accounts, { recursive: true });
+                        writeFileSync(join(sb.accounts, 'google'), 'x');
+                    },
+                ],
+                [
+                    'a broken link',
+                    (sb: AccountSandbox) => {
+                        mkdirSync(sb.accounts, { recursive: true });
+                        symlinkSync(
+                            join(sb.root, 'gone'),
+                            join(sb.accounts, 'google'),
+                        );
+                    },
+                ],
+            ] as const) {
+                test(`add: ${what} at the account path fails and changes nothing`, () => {
+                    const sb = accountSandbox();
+                    make(sb);
+                    const before = snapshot(sb);
+                    const r = runAccount(
+                        command(ACCOUNT_ADD_SCRIPT, 'myhost', ['google']),
+                        sb,
+                    );
+                    expect(r.exitCode).toBe(1);
+                    expect(r.stdout).toBe('');
+                    expect(r.stderr).toBe(
+                        '⚠️ Claude account google already exists on myhost\n',
+                    );
+                    expect(snapshot(sb)).toEqual(before);
+                });
+            }
+
+            test('delete: removes the account and everything in it', () => {
+                const sb = accountSandbox();
+                const account = join(sb.accounts, 'google');
+                mkdirSync(join(account, 'projects/a'), { recursive: true });
+                writeFileSync(join(account, '.credentials.json'), 'x');
+                writeFileSync(join(account, 'projects/a/log'), 'x');
+                mkdirSync(join(sb.accounts, 'personal'));
+                const r = runAccount(
+                    command(ACCOUNT_DELETE_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: '',
+                    stderr: '',
+                });
+                expect(existsSync(account)).toBe(false);
+                expect(readdirSync(sb.accounts)).toEqual(['personal']);
+            });
+            test('delete: a link is removed and its target is kept', () => {
+                const sb = accountSandbox();
+                const target = join(sb.root, 'elsewhere');
+                mkdirSync(join(target, 'sub'), { recursive: true });
+                writeFileSync(join(target, 'sub/file'), 'keep');
+                mkdirSync(sb.accounts, { recursive: true });
+                symlinkSync(target, join(sb.accounts, 'google'));
+                const r = runAccount(
+                    command(ACCOUNT_DELETE_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r.exitCode).toBe(0);
+                expect(readdirSync(sb.accounts)).toEqual([]);
+                expect(readFileSync(join(target, 'sub/file'), 'utf8')).toBe(
+                    'keep',
+                );
+            });
+            test('delete: a broken link, which add calls existing, is removed', () => {
+                const sb = accountSandbox();
+                mkdirSync(sb.accounts, { recursive: true });
+                symlinkSync(join(sb.root, 'gone'), join(sb.accounts, 'google'));
+                const r = runAccount(
+                    command(ACCOUNT_DELETE_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: '',
+                    stderr: '',
+                });
+                expect(readdirSync(sb.accounts)).toEqual([]);
+            });
+            test('delete: a missing account fails, naming the path and host', () => {
+                const sb = accountSandbox();
+                mkdirSync(sb.accounts, { recursive: true });
+                const r = runAccount(
+                    command(ACCOUNT_DELETE_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r.exitCode).toBe(1);
+                expect(r.stdout).toBe('');
+                expect(r.stderr).toBe(
+                    `⚠️ Claude account ${sb.accounts}/google not found on myhost\n`,
+                );
+            });
+            test("delete: a partial failure exits non-zero with rm's own error", () => {
+                const sb = accountSandbox();
+                const locked = join(sb.accounts, 'google/locked');
+                mkdirSync(locked, { recursive: true });
+                writeFileSync(join(locked, 'file'), 'x');
+                chmodSync(locked, 0o500);
+                try {
+                    const r = runAccount(
+                        command(ACCOUNT_DELETE_SCRIPT, 'myhost', ['google']),
+                        sb,
+                    );
+                    expect(r.exitCode).not.toBe(0);
+                    expect(r.stderr).toContain('rm');
+                    expect(existsSync(join(locked, 'file'))).toBe(true);
+                } finally {
+                    chmodSync(locked, 0o700);
+                }
+            });
+
+            test('login: a missing account fails before claude is looked for', () => {
+                const sb = accountSandbox();
+                fakeClaude(sb.bin, sb.log);
+                const r = runAccount(
+                    command(ACCOUNT_LOGIN_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r.exitCode).toBe(1);
+                expect(r.stdout).toBe('');
+                expect(r.stderr).toBe(
+                    `⚠️ Claude account ${sb.accounts}/google not found on myhost\n`,
+                );
+                expect(r.claude).toBeNull();
+            });
+            test('login: prints the banner, then runs claude auth login with CLAUDE_CONFIG_DIR set to the account', () => {
+                const sb = accountSandbox();
+                fakeClaude(sb.bin, sb.log);
+                mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+                const r = runAccount(
+                    command(ACCOUNT_LOGIN_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(r).toMatchObject({
+                    exitCode: 0,
+                    stdout: '🔑 Logging in to Claude account google on myhost...\n',
+                    stderr: '',
+                });
+                expect(r.claude).toEqual([
+                    join(sb.bin, 'claude'),
+                    `CLAUDE_CONFIG_DIR=${sb.accounts}/google`,
+                    'auth',
+                    'login',
+                ]);
+            });
+            test("login: claude's exit code passes through", () => {
+                const sb = accountSandbox();
+                fakeClaude(sb.bin, sb.log);
+                mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+                const r = runAccount(
+                    command(ACCOUNT_LOGIN_SCRIPT, 'myhost', ['google']),
+                    sb,
+                    { FAKE_CLAUDE_EXIT: '3' },
+                );
+                expect(r.exitCode).toBe(3);
+            });
+            test('login: finds claude in $HOME/.local/bin, after the PATH it was given', () => {
+                const sb = accountSandbox();
+                mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+                fakeClaude(join(sb.home, '.local/bin'), sb.log);
+                const local = runAccount(
+                    command(ACCOUNT_LOGIN_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(local.claude?.[0]).toBe(
+                    join(sb.home, '.local/bin/claude'),
+                );
+                fakeClaude(sb.bin, sb.log);
+                const first = runAccount(
+                    command(ACCOUNT_LOGIN_SCRIPT, 'myhost', ['google']),
+                    sb,
+                );
+                expect(first.claude?.[0]).toBe(join(sb.bin, 'claude'));
+            });
+
+            test('an argument is never evaluated', () => {
+                const sb = accountSandbox();
+                fakeClaude(sb.bin, sb.log);
+                const marker = join(sb.root, 'pwned');
+                // No slash, so the name passes the scripts' own guard; cwd is the sandbox root
+                const inj = '$(touch pwned)';
+                for (const script of Object.values(ACCOUNT_SCRIPTS)) {
+                    runAccount(command(script, inj, ['google']), sb);
+                    runAccount(command(script, 'myhost', [inj]), sb);
+                }
+                expect(existsSync(marker)).toBe(false);
+            });
+        });
+    };
+
+    for (const shell of shells) {
+        behaves(shell, (script, place, values) => [
+            shell,
+            '-c',
+            script,
+            place,
+            ...values,
+        ]);
+    }
+
+    // ssh joins its arguments with spaces and the host's login shell parses the result
+    const accountLoginShells = [
+        '/bin/sh',
+        '/bin/bash',
+        '/bin/zsh',
+        '/bin/tcsh',
+    ].filter((s) => existsSync(s));
+    for (const shell of accountLoginShells) {
+        behaves(`sshAccountArgs under ${shell}`, (script, place, values) => [
+            shell,
+            '-c',
+            sshAccountArgs(
+                place,
+                script,
+                values,
+                script === ACCOUNT_LOGIN_SCRIPT ? false : undefined,
+            ).at(-1) as string,
+        ]);
+    }
+
+    test('the local form names this machine', () => {
+        const sb = accountSandbox();
+        mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+        const r = runAccount(
+            localAccountArgs(ACCOUNT_ADD_SCRIPT, ['google']),
+            sb,
+        );
+        expect(r.exitCode).toBe(1);
+        expect(r.stderr).toBe(
+            '⚠️ Claude account google already exists on this machine\n',
+        );
+    });
+
+    for (const shell of shells) {
+        test(`login under ${shell}: no claude fails with the host named`, () => {
+            // The real claude is in /usr/local/bin on this Mac, so the script is run without
+            // the folders it appends; /usr/bin and /bin must not have one either
+            for (const dir of ['/usr/bin', '/bin']) {
+                expect(existsSync(join(dir, 'claude'))).toBe(false);
+            }
+            const script = ACCOUNT_LOGIN_SCRIPT.replace(
+                ':/usr/local/bin:/opt/homebrew/bin',
+                '',
+            );
+            expect(script).not.toBe(ACCOUNT_LOGIN_SCRIPT);
+            expect(script).not.toContain('/usr/local/bin');
+            expect(script).not.toContain('/opt/homebrew/bin');
+            const sb = accountSandbox();
+            mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+            const r = runAccount([shell, '-c', script, 'myhost', 'google'], sb);
+            expect(r.exitCode).toBe(1);
+            expect(r.stdout).toBe('');
+            expect(r.stderr).toBe('⚠️ claude not found on myhost\n');
+            expect(r.claude).toBeNull();
+        });
+    }
+
+    for (const shell of shells) {
+        test(`under ${shell}, every script refuses a dangerous name and changes nothing`, () => {
+            const sb = accountSandbox();
+            fakeClaude(sb.bin, sb.log);
+            mkdirSync(join(sb.accounts, 'google'), { recursive: true });
+            writeFileSync(join(sb.accounts, 'google/settings.json'), 'x');
+            mkdirSync(join(sb.accounts, '.hidden'));
+            writeFileSync(join(sb.accounts, '.hidden/settings.json'), 'x');
+            writeFileSync(join(sb.home, '.claude/keep'), 'x');
+            writeFileSync(join(sb.home, 'keep'), 'x');
+            const before = snapshot(sb);
+            for (const script of [
+                ACCOUNT_ADD_SCRIPT,
+                ACCOUNT_DELETE_SCRIPT,
+                ACCOUNT_LOGIN_SCRIPT,
+            ]) {
+                for (const name of [
+                    '',
+                    '.',
+                    '..',
+                    '-rf',
+                    'a/b',
+                    '../..',
+                    '.hidden',
+                    '.new',
+                ]) {
+                    const r = runAccount(
+                        [shell, '-c', script, 'myhost', name],
+                        sb,
+                    );
+                    expect(r.exitCode).toBe(1);
+                    expect(r.stdout).toBe('');
+                    expect(r.stderr).toBe(
+                        `⚠️ Invalid account name ${name} on myhost\n`,
+                    );
+                }
+            }
+            expect(snapshot(sb)).toEqual(before);
+            expect(existsSync(sb.log)).toBe(false);
+        });
+    }
 });
