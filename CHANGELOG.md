@@ -1,5 +1,12 @@
 # @jakezneal/rig
 
+## 1.3.0
+
+### Minor Changes
+
+- 32b11a9: Added `rig account list`, `add`, `login` and `delete` to manage Claude accounts in `~/.claude/accounts`, on a host over ssh or on this machine.
+- 55a9811: Added zsh completion to `rig shell-init zsh`: commands, flags and the hosts in `~/.ssh/config.d/rig.conf`.
+
 ## 1.2.0
 
 ### Minor Changes
