@@ -64,6 +64,51 @@ export const FOLDER_SCRIPT =
 export const CLONE_SCRIPT =
     'root="$HOME/$1"; dir="$HOME/$2"; PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"; if [ ! -d "$root" ]; then printf "%s\\n" "⚠️ Folder $root not found on $0" >&2; exit 1; fi; if [ -e "$dir/.git" ]; then printf "%s\\n" "📁 Already cloned: $dir on $0"; exit 0; fi; exec git clone -- "$3" "$dir"';
 
+/** What `$0` is when an account script runs on this machine rather than on a host. */
+export const THIS_MACHINE = 'this machine';
+
+/** Marks where the list starts in ssh's output; the `/` means no folder name can match it. */
+export const ACCOUNT_LIST_MARKER = 'rig/accounts';
+
+const ACCOUNT_PREFIX =
+    'fail() { printf "%s\\n" "⚠️ $1" >&2; exit 1; }; [ -n "$HOME" ] || fail "HOME is not set on $0"; dir="$HOME/.claude/accounts"';
+
+/**
+ * Checked here as well as by rig, because `delete` removes this path: an empty name, `.` or
+ * `..` would point at the accounts folder or above it. Any leading `.` is refused, because list
+ * leaves dot folders out.
+ */
+const ACCOUNT_NAME =
+    'account="$dir/$1"; case "$1" in ""|.*|-*|*/*) fail "Invalid account name $1 on $0";; esac';
+
+/**
+ * POSIX sh, run as `sh -c <script> <place>`, where `<place>` is the host or THIS_MACHINE. Prints
+ * ACCOUNT_LIST_MARKER, then each folder (or link to one) in ~/.claude/accounts. Like the other
+ * account scripts, it is one line with no single quote, double backslash or `!` (which csh and
+ * tcsh expand even inside single quotes), so it survives any login shell once quoted.
+ */
+export const ACCOUNT_LIST_SCRIPT = `${ACCOUNT_PREFIX}; printf "%s\\n" "${ACCOUNT_LIST_MARKER}"; [ -d "$dir" ] || exit 0; for p in "$dir"/*; do if [ -d "$p" ]; then printf "%s\\n" "\${p##*/}"; fi; done`;
+
+/**
+ * `sh -c <script> <place> <name>`: creates ~/.claude/accounts/<name>, and any missing parent,
+ * with mode 700. Fails if anything, even a broken link, is already at that path.
+ */
+export const ACCOUNT_ADD_SCRIPT = `${ACCOUNT_PREFIX}; ${ACCOUNT_NAME}; if [ -e "$account" ] || [ -L "$account" ]; then fail "Claude account $1 already exists on $0"; fi; umask 077; mkdir -p -- "$dir" && mkdir -- "$account"`;
+
+/**
+ * `sh -c <script> <place> <name>`: removes ~/.claude/accounts/<name> and everything in it. A
+ * link is removed without following it, so a linked account's target is kept.
+ */
+export const ACCOUNT_DELETE_SCRIPT = `${ACCOUNT_PREFIX}; ${ACCOUNT_NAME}; if [ -L "$account" ]; then rm -f -- "$account"; elif [ -d "$account" ]; then rm -rf -- "$account"; else fail "Claude account $account not found on $0"; fi`;
+
+/**
+ * `sh -c <script> <place> <name>`: runs `claude auth login` with CLAUDE_CONFIG_DIR set to the
+ * account, and claude's exit code passes through. The usual install folders are appended to
+ * PATH, never prepended, so the host's own PATH wins. The banner is printed here, once the
+ * account and claude are found, so a failed check never shows it.
+ */
+export const ACCOUNT_LOGIN_SCRIPT = `${ACCOUNT_PREFIX}; ${ACCOUNT_NAME}; if [ -d "$account" ]; then :; else fail "Claude account $account not found on $0"; fi; PATH="$PATH:$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin"; claude=$(command -v claude) || fail "claude not found on $0"; printf "%s\\n" "🔑 Logging in to Claude account $1 on $0..."; CLAUDE_CONFIG_DIR="$account" exec "$claude" auth login`;
+
 /** Single-quotes a value for a POSIX shell, writing any `'` as `'\''`. */
 export const shQuote = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 
@@ -98,6 +143,30 @@ export const sshCloneArgs = (
     host,
     `sh -c ${shQuote(CLONE_SCRIPT)} ${shQuote(host)} ${shQuote(clientDir)} ${shQuote(dir)} ${shQuote(url)}`,
 ];
+
+/**
+ * The ssh argument list (without the program) that runs an account script on the host. With
+ * `tty` given, the script is interactive (login): ssh gets `-t` with a terminal and `-T`
+ * without, and `LogLevel=ERROR` hides "Connection to … closed." but still shows errors.
+ */
+export const sshAccountArgs = (
+    host: string,
+    script: string,
+    values: readonly string[],
+    tty?: boolean,
+): string[] => [
+    ...(tty === undefined
+        ? ['-T']
+        : [tty ? '-t' : '-T', '-o', 'LogLevel=ERROR']),
+    host,
+    ['sh', '-c', ...[script, host, ...values].map(shQuote)].join(' '),
+];
+
+/** The command that runs an account script on this machine, with THIS_MACHINE as `$0`. */
+export const localAccountArgs = (
+    script: string,
+    values: readonly string[],
+): string[] => ['/bin/sh', '-c', script, THIS_MACHINE, ...values];
 
 /**
  * The mosh argument list (without the program). A bare host gives a plain mosh session; a

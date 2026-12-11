@@ -1,3 +1,7 @@
 #!/bin/sh
 . "$(dirname "$0")/rec"
-rec claude "$@"
+if [ -n "$FAKE_CLAUDE_RECORD_ENV" ]; then
+    rec claude "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR" "$@"
+else
+    rec claude "$@"
+fi

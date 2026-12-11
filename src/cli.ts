@@ -10,6 +10,8 @@ export const main = defineCommand({
         description: 'Connect to your dev machines',
     },
     subCommands: {
+        account: () =>
+            import('./commands/account/index.ts').then((m) => m.default),
         connect: () => import('./commands/connect.ts').then((m) => m.default),
         code: () => import('./commands/code.ts').then((m) => m.default),
         claude: () => import('./commands/claude.ts').then((m) => m.default),
